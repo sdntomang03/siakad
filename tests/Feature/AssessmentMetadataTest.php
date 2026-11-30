@@ -373,8 +373,13 @@ test('teachers can publish assessments for students and students only see publis
         ->assertSee('82.5');
 
     $this->actingAs($context['user'])
-        ->patch(route('assessments.toggle-student-visibility', $observation))
-        ->assertSessionHas('success', 'Penilaian kini dapat dilihat peserta didik.');
+        ->patchJson(route('assessments.toggle-student-visibility', $observation))
+        ->assertOk()
+        ->assertJson([
+            'status' => 'success',
+            'message' => 'Penilaian kini dapat dilihat peserta didik.',
+            'is_visible_to_students' => true,
+        ]);
 
     $this->actingAs($studentUser)
         ->get(route('dashboard'))

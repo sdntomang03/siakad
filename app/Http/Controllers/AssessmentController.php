@@ -160,7 +160,7 @@ class AssessmentController extends Controller
             ->with('success', 'Detail penilaian diperbarui. Nilai siswa tetap tersimpan dan rekap mengikuti data terbaru.');
     }
 
-    public function toggleStudentVisibility(Assessment $assessment)
+    public function toggleStudentVisibility(Request $request, Assessment $assessment)
     {
         $user = auth()->user();
         if (! $user->hasRole('superadmin') && $assessment->employee_id !== ($user->employee->id ?? 0)) {
@@ -174,6 +174,14 @@ class AssessmentController extends Controller
         $message = $assessment->is_visible_to_students
             ? 'Penilaian kini dapat dilihat peserta didik.'
             : 'Penilaian disembunyikan dari peserta didik.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => $message,
+                'is_visible_to_students' => $assessment->is_visible_to_students,
+            ]);
+        }
 
         return redirect()->route('assessments.index')->with('success', $message);
     }
