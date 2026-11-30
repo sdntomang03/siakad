@@ -230,35 +230,46 @@
             </div>
             <section
                 class="mt-6 overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
-                <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6">
-                    <h4 class="text-lg font-bold text-slate-800 dark:text-white">Penilaian yang dibagikan</h4>
-                    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Nilai yang ditampilkan di sini telah dibagikan oleh guru.</p>
+                <div class="flex flex-col gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                    <div>
+                        <h4 class="text-lg font-bold text-slate-800 dark:text-white">Penilaian yang dibagikan</h4>
+                        <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Nilai yang ditampilkan di sini telah dibagikan oleh guru.</p>
+                    </div>
+                    @if($visibleAssessments->isNotEmpty())
+                    <span class="text-sm font-medium text-slate-600 dark:text-slate-300">
+                        {{ $visibleAssessments->count() }} penilaian
+                    </span>
+                    @endif
                 </div>
                 @if($visibleAssessments->isNotEmpty())
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm text-slate-600 dark:text-slate-300">
-                        <thead class="bg-slate-50 text-xs font-semibold text-slate-700 dark:bg-slate-900/50 dark:text-slate-200">
-                            <tr>
-                                <th class="px-5 py-3">Tanggal</th>
-                                <th class="px-5 py-3">Mata Pelajaran</th>
-                                <th class="px-5 py-3">Penilaian</th>
-                                <th class="px-5 py-3 text-right">Hasil</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
-                            @foreach($visibleAssessments as $item)
-                            <tr>
-                                <td class="whitespace-nowrap px-5 py-3">{{ $item['assessment']->tanggal->format('d M Y') }}</td>
-                                <td class="px-5 py-3">{{ $item['assessment']->subject->nama_mapel ?? '-' }}</td>
-                                <td class="px-5 py-3">
-                                    <span class="block font-medium text-slate-800 dark:text-slate-100">{{ $item['assessment']->keterangan }}</span>
-                                    <span class="text-xs text-slate-500 dark:text-slate-400">{{ $item['assessment']->assessmentType->nama ?? 'Penilaian' }}</span>
-                                </td>
-                                <td class="px-5 py-3 text-right font-semibold text-slate-800 dark:text-slate-100">{{ $item['result'] }}</td>
-                            </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
+                <div class="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 xl:grid-cols-3 sm:p-5">
+                    @foreach($visibleAssessments as $item)
+                    <article
+                        class="flex min-w-0 flex-col rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-brand-400 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-brand-600">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="break-words text-sm font-semibold text-brand-800 dark:text-brand-200">
+                                    {{ $item['assessment']->subject->nama_mapel ?? '-' }}
+                                </p>
+                                <p class="mt-1 break-words text-xs text-slate-500 dark:text-slate-400">
+                                    {{ $item['assessment']->assessmentType->nama ?? 'Penilaian' }}
+                                </p>
+                            </div>
+                            <time class="shrink-0 text-right text-xs text-slate-500 dark:text-slate-400">
+                                {{ $item['assessment']->tanggal->format('d M Y') }}
+                            </time>
+                        </div>
+                        <h5 class="mt-4 break-words font-semibold leading-snug text-slate-900 dark:text-white">
+                            {{ $item['assessment']->keterangan }}
+                        </h5>
+                        <div class="mt-4 flex items-center justify-between gap-3 rounded-md bg-brand-50 px-3 py-2.5 dark:bg-brand-900/30">
+                            <span class="text-sm text-slate-700 dark:text-slate-200">Hasil</span>
+                            <span class="break-words text-right font-bold text-brand-900 dark:text-brand-100">
+                                {{ $item['result'] }}
+                            </span>
+                        </div>
+                    </article>
+                    @endforeach
                 </div>
                 @else
                 <p class="px-5 py-6 text-sm text-slate-600 dark:text-slate-300">Belum ada penilaian yang dibagikan untuk kelas Anda.</p>
