@@ -228,6 +228,42 @@
                     </div>
                 </div>
             </div>
+            <section
+                class="mt-6 overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+                <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6">
+                    <h4 class="text-lg font-bold text-slate-800 dark:text-white">Penilaian yang dibagikan</h4>
+                    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Nilai yang ditampilkan di sini telah dibagikan oleh guru.</p>
+                </div>
+                @if($visibleAssessments->isNotEmpty())
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm text-slate-600 dark:text-slate-300">
+                        <thead class="bg-slate-50 text-xs font-semibold text-slate-700 dark:bg-slate-900/50 dark:text-slate-200">
+                            <tr>
+                                <th class="px-5 py-3">Tanggal</th>
+                                <th class="px-5 py-3">Mata Pelajaran</th>
+                                <th class="px-5 py-3">Penilaian</th>
+                                <th class="px-5 py-3 text-right">Hasil</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+                            @foreach($visibleAssessments as $item)
+                            <tr>
+                                <td class="whitespace-nowrap px-5 py-3">{{ $item['assessment']->tanggal->format('d M Y') }}</td>
+                                <td class="px-5 py-3">{{ $item['assessment']->subject->nama_mapel ?? '-' }}</td>
+                                <td class="px-5 py-3">
+                                    <span class="block font-medium text-slate-800 dark:text-slate-100">{{ $item['assessment']->keterangan }}</span>
+                                    <span class="text-xs text-slate-500 dark:text-slate-400">{{ $item['assessment']->assessmentType->nama ?? 'Penilaian' }}</span>
+                                </td>
+                                <td class="px-5 py-3 text-right font-semibold text-slate-800 dark:text-slate-100">{{ $item['result'] }}</td>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                @else
+                <p class="px-5 py-6 text-sm text-slate-600 dark:text-slate-300">Belum ada penilaian yang dibagikan untuk kelas Anda.</p>
+                @endif
+            </section>
             @endif
 
         </div>

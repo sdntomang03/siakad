@@ -160,6 +160,24 @@ class AssessmentController extends Controller
             ->with('success', 'Detail penilaian diperbarui. Nilai siswa tetap tersimpan dan rekap mengikuti data terbaru.');
     }
 
+    public function toggleStudentVisibility(Assessment $assessment)
+    {
+        $user = auth()->user();
+        if (! $user->hasRole('superadmin') && $assessment->employee_id !== ($user->employee->id ?? 0)) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $assessment->update([
+            'is_visible_to_students' => ! $assessment->is_visible_to_students,
+        ]);
+
+        $message = $assessment->is_visible_to_students
+            ? 'Penilaian kini dapat dilihat peserta didik.'
+            : 'Penilaian disembunyikan dari peserta didik.';
+
+        return redirect()->route('assessments.index')->with('success', $message);
+    }
+
     private function availableSubjectsFor(Assessment $assessment)
     {
         $employeeId = auth()->user()->employee->id ?? 0;

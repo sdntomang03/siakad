@@ -13,6 +13,7 @@ class Assessment extends Model
 
     protected $casts = [
         'tanggal' => 'date',
+        'is_visible_to_students' => 'boolean',
     ];
 
     // Relasi ke tabel Nilai Siswa (1 Penilaian punya Banyak Nilai)

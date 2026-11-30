@@ -2,6 +2,8 @@
 
 use App\Models\AcademicYear;
 use App\Models\Assessment;
+use App\Models\AssessmentCriteriaScore;
+use App\Models\AssessmentCriterion;
 use App\Models\AssessmentScore;
 use App\Models\AssessmentType;
 use App\Models\Classroom;
@@ -88,6 +90,8 @@ test('teachers can update assessment details and existing scores follow the new 
         ->get(route('assessments.index'))
         ->assertOk()
         ->assertSee(route('assessments.edit', $context['assessment']))
+        ->assertSee(route('assessments.toggle-student-visibility', $context['assessment']))
+        ->assertSee('Tampilkan ke peserta didik')
         ->assertSee('aria-label="Edit detail penilaian"', false)
         ->assertSee('aria-label="Edit nilai"', false)
         ->assertSee('aria-label="Hapus"', false)
@@ -301,6 +305,91 @@ test('teachers can filter assessment history by subject and assessment type toge
     $this->assertDatabaseHas('assessments', ['id' => $matchingAssessment->id]);
 });
 
+test('teachers can publish assessments for students and students only see published results on their dashboard', function () {
+    $context = createAssessmentMetadataContext();
+    $studentUser = User::factory()->create(['school_id' => $context['school']->id]);
+    $studentUser->assignRole(Role::firstOrCreate(['name' => 'siswa', 'guard_name' => 'web']));
+    $student = Student::create([
+        'school_id' => $context['school']->id,
+        'user_id' => $studentUser->id,
+        'nama_lengkap' => 'Ayu',
+        'jenis_kelamin' => 'P',
+    ]);
+    $context['classroom']->students()->attach($student->id);
+    AssessmentScore::create([
+        'assessment_id' => $context['assessment']->id,
+        'student_id' => $student->id,
+        'score' => 82.5,
+    ]);
+    $observation = Assessment::create([
+        'school_id' => $context['school']->id,
+        'academic_year_id' => $context['year']->id,
+        'classroom_id' => $context['classroom']->id,
+        'subject_id' => $context['subjects'][0]->id,
+        'employee_id' => $context['employee']->id,
+        'assessment_type_id' => $context['types'][0]->id,
+        'format' => 'non-tes',
+        'scale' => 4,
+        'keterangan' => 'Observasi sikap',
+        'tanggal' => '2026-10-11',
+    ]);
+    $criterion = AssessmentCriterion::create([
+        'assessment_id' => $observation->id,
+        'descriptor' => 'Bekerja sama',
+    ]);
+    AssessmentCriteriaScore::create([
+        'assessment_id' => $observation->id,
+        'assessment_criterion_id' => $criterion->id,
+        'student_id' => $student->id,
+        'score' => 3.2,
+    ]);
+
+    $this->assertDatabaseHas('assessments', [
+        'id' => $context['assessment']->id,
+        'is_visible_to_students' => false,
+    ]);
+
+    $this->actingAs($studentUser)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertDontSee('Bab 1');
+
+    $this->actingAs($context['user'])
+        ->patch(route('assessments.toggle-student-visibility', $context['assessment']))
+        ->assertRedirect(route('assessments.index'))
+        ->assertSessionHas('success', 'Penilaian kini dapat dilihat peserta didik.');
+
+    $this->assertDatabaseHas('assessments', [
+        'id' => $context['assessment']->id,
+        'is_visible_to_students' => true,
+    ]);
+
+    $this->actingAs($studentUser)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Bab 1')
+        ->assertSee('82.5');
+
+    $this->actingAs($context['user'])
+        ->patch(route('assessments.toggle-student-visibility', $observation))
+        ->assertSessionHas('success', 'Penilaian kini dapat dilihat peserta didik.');
+
+    $this->actingAs($studentUser)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Observasi sikap')
+        ->assertSee('Baik');
+
+    $this->actingAs($context['user'])
+        ->patch(route('assessments.toggle-student-visibility', $context['assessment']))
+        ->assertSessionHas('success', 'Penilaian disembunyikan dari peserta didik.');
+
+    $this->actingAs($studentUser)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertDontSee('Bab 1');
+});
+
 test('teachers cannot update another teacher assessment or use unassigned subjects and other school types', function () {
     $context = createAssessmentMetadataContext();
     $otherUser = User::factory()->create(['school_id' => $context['school']->id]);
@@ -328,6 +417,10 @@ test('teachers cannot update another teacher assessment or use unassigned subjec
 
     $this->actingAs($otherUser)
         ->get(route('assessments.edit', $context['assessment']))
+        ->assertForbidden();
+
+    $this->actingAs($otherUser)
+        ->patch(route('assessments.toggle-student-visibility', $context['assessment']))
         ->assertForbidden();
 
     $this->actingAs($context['user'])

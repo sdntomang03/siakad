@@ -149,6 +149,16 @@
                             </td>
                             <td class="px-6 py-4 text-right space-x-2 whitespace-nowrap">
 
+                                <form action="{{ route('assessments.toggle-student-visibility', $item) }}" method="POST"
+                                    class="inline-block">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit"
+                                        class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 {{ $item->is_visible_to_students ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100 dark:hover:bg-amber-900' : 'border-brand-300 bg-brand-50 text-brand-900 hover:bg-brand-100 dark:border-brand-700 dark:bg-brand-900 dark:text-brand-100 dark:hover:bg-brand-800' }}">
+                                        {{ $item->is_visible_to_students ? 'Sembunyikan dari peserta didik' : 'Tampilkan ke peserta didik' }}
+                                    </button>
+                                </form>
+
                                 <!-- Logika Aksi Edit Dinamis berdasarkan Format -->
                                 <a href="{{ route('assessments.edit', $item->id) }}"
                                     aria-label="Edit detail penilaian" title="Edit detail penilaian"

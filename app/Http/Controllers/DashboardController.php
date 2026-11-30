@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
+use App\Models\Assessment;
+use App\Models\AssessmentCriteriaScore;
 use App\Models\Classroom;
 use App\Models\School;
 use App\Models\User;
@@ -59,6 +61,54 @@ class DashboardController extends Controller
                 ->whereHas('students', function ($query) use ($studentId) {
                     $query->where('students.id', $studentId); // Menggunakan relasi Many-to-Many
                 })->first();
+
+            $data['visibleAssessments'] = collect();
+
+            if ($data['myClassroom'] && $studentId) {
+                $visibleAssessments = Assessment::where('school_id', $user->school_id)
+                    ->where('academic_year_id', $activeYearId)
+                    ->where('classroom_id', $data['myClassroom']->id)
+                    ->where('is_visible_to_students', true)
+                    ->with([
+                        'subject:id,nama_mapel',
+                        'assessmentType:id,nama',
+                        'scores' => fn ($query) => $query->where('student_id', $studentId),
+                    ])
+                    ->orderByDesc('tanggal')
+                    ->get();
+
+                $nonTestAssessmentIds = $visibleAssessments
+                    ->where('format', 'non-tes')
+                    ->pluck('id');
+                $nonTestScores = AssessmentCriteriaScore::where('student_id', $studentId)
+                    ->whereIn('assessment_id', $nonTestAssessmentIds)
+                    ->get()
+                    ->groupBy('assessment_id');
+
+                $data['visibleAssessments'] = $visibleAssessments->map(function ($assessment) use ($nonTestScores) {
+                    if ($assessment->format === 'non-tes') {
+                        $scores = $nonTestScores->get($assessment->id, collect());
+                        $average = $scores->isNotEmpty()
+                            ? $scores->avg('score') / max($assessment->scale ?? 4, 1) * 100
+                            : null;
+
+                        $result = match (true) {
+                            $average === null => 'Belum dinilai',
+                            $average >= 85 => 'Sangat Baik',
+                            $average >= 70 => 'Baik',
+                            $average >= 55 => 'Cukup',
+                            default => 'Perlu Bimbingan',
+                        };
+                    } else {
+                        $result = $assessment->scores->first()->score ?? 'Belum dinilai';
+                    }
+
+                    return [
+                        'assessment' => $assessment,
+                        'result' => $result,
+                    ];
+                });
+            }
         }
 
         return view('dashboard', $data);
