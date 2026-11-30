@@ -32,6 +32,7 @@ use App\Http\Controllers\RemedialController;
 use App\Http\Controllers\RenkinController;
 use App\Http\Controllers\ReportSubmissionController;
 use App\Http\Controllers\StudentController;
+use App\Http\Controllers\StudentAssessmentController;
 use App\Http\Controllers\StudentFinalNoteController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\SuperAdmin\RolePermissionController;
@@ -75,6 +76,9 @@ Route::middleware('auth')->group(function () {
     Route::resource('employees', EmployeeController::class)->only(['edit', 'update']);
     Route::put('/students/{id}/ajax-update', [StudentController::class, 'updateAjax'])->name('students.ajax-update');
 });
+
+Route::middleware(['auth', 'role:siswa'])->get('/penilaian-saya', [StudentAssessmentController::class, 'index'])
+    ->name('student-assessments.index');
 
 Route::middleware(['auth', 'role:superadmin'])->prefix('admin')->name('superadmin.')->group(function () {
 

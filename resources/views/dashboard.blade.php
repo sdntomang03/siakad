@@ -233,42 +233,27 @@
                 <div class="flex flex-col gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                     <div>
                         <h4 class="text-lg font-bold text-slate-800 dark:text-white">Penilaian yang dibagikan</h4>
-                        <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Nilai yang ditampilkan di sini telah dibagikan oleh guru.</p>
+                        <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Nilai terbaru yang dibagikan oleh guru.</p>
                     </div>
-                    @if($visibleAssessments->isNotEmpty())
-                    <span class="text-sm font-medium text-slate-600 dark:text-slate-300">
-                        {{ $visibleAssessments->count() }} penilaian
-                    </span>
-                    @endif
+                    <div class="flex items-center justify-between gap-3 sm:justify-end">
+                        <span class="text-sm font-medium text-slate-600 dark:text-slate-300">
+                            {{ $visibleAssessments->count() }} penilaian terbaru
+                        </span>
+                        @if($user->student)
+                        <a href="{{ route('student-assessments.index') }}"
+                            class="inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold text-brand-800 transition-colors hover:bg-brand-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 dark:text-brand-200 dark:hover:bg-slate-700">
+                            Lihat semua
+                            <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14m-7-7 7 7-7 7"></path>
+                            </svg>
+                        </a>
+                        @endif
+                    </div>
                 </div>
                 @if($visibleAssessments->isNotEmpty())
                 <div class="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 xl:grid-cols-3 sm:p-5">
                     @foreach($visibleAssessments as $item)
-                    <article
-                        class="flex min-w-0 flex-col rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-brand-400 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-brand-600">
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0">
-                                <p class="break-words text-sm font-semibold text-brand-800 dark:text-brand-200">
-                                    {{ $item['assessment']->subject->nama_mapel ?? '-' }}
-                                </p>
-                                <p class="mt-1 break-words text-xs text-slate-500 dark:text-slate-400">
-                                    {{ $item['assessment']->assessmentType->nama ?? 'Penilaian' }}
-                                </p>
-                            </div>
-                            <time class="shrink-0 text-right text-xs text-slate-500 dark:text-slate-400">
-                                {{ $item['assessment']->tanggal->format('d M Y') }}
-                            </time>
-                        </div>
-                        <h5 class="mt-4 break-words font-semibold leading-snug text-slate-900 dark:text-white">
-                            {{ $item['assessment']->keterangan }}
-                        </h5>
-                        <div class="mt-4 flex items-center justify-between gap-3 rounded-md bg-brand-50 px-3 py-2.5 dark:bg-brand-900/30">
-                            <span class="text-sm text-slate-700 dark:text-slate-200">Hasil</span>
-                            <span class="break-words text-right font-bold text-brand-900 dark:text-brand-100">
-                                {{ $item['result'] }}
-                            </span>
-                        </div>
-                    </article>
+                    <x-student-assessment-card :item="$item" />
                     @endforeach
                 </div>
                 @else

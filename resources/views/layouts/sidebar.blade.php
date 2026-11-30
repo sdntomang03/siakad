@@ -47,12 +47,17 @@
 
         @role('siswa')
         <x-sidebar-link :href="route('announcements.index')" :active="request()->routeIs('announcements.*')"
-            icon="M9 5l7 7-7 7">
+            icon="M15 17h5l-1.4-1.4a2 2 0 01-.6-1.4V11a6 6 0 00-4-5.7V5a2 2 0 00-4 0v.3A6 6 0 006 11v3.2a2 2 0 01-.6 1.4L4 17h5m2 0v1a2 2 0 004 0v-1">
             Pengumuman
         </x-sidebar-link>
         <x-sidebar-link :href="route('assignments.index')" :active="request()->routeIs('assignments.*')"
             icon="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a2 2 0 01.293.707V19a2 2 0 01-2 2z">
             Tugas Saya
+        </x-sidebar-link>
+        <x-sidebar-link :href="route('student-assessments.index')"
+            :active="request()->routeIs('student-assessments.*')"
+            icon="M3 3v18h18M8 16v-5m4 5V7m4 9v-8m4 8v-3">
+            Penilaian Saya
         </x-sidebar-link>
         @endrole
 
@@ -148,6 +153,7 @@
         </div>
         @endhasanyrole
 
+        @hasanyrole('superadmin|operator|guru|kepsek')
         <div x-data="{ open: {{ request()->routeIs('attendances.*', 'assessments.*', 'remedials.*', 'teacher-notes.*', 'piket.*', 'jadwal.*') ? 'true' : 'false' }} }"
             class="space-y-1">
             <button @click="open = !open; if(!sidebarOpen) sidebarOpen = true"
@@ -220,6 +226,7 @@
                 @endrole
             </div>
         </div>
+        @endhasanyrole
 
         @hasanyrole('superadmin|operator|guru|kepsek')
         <div x-data="{ open: {{ request()->routeIs('etpp.*') ? 'true' : 'false' }} }" class="space-y-1">

@@ -3,15 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
-use App\Models\Assessment;
-use App\Models\AssessmentCriteriaScore;
 use App\Models\Classroom;
 use App\Models\School;
 use App\Models\User;
+use App\Services\StudentAssessmentService;
 
 class DashboardController extends Controller
 {
-    public function index()
+    public function index(StudentAssessmentService $studentAssessmentService)
     {
         $user = auth()->user();
         $roleName = str_replace('_', ' ', $user->roles->first()->name ?? 'Pengguna');
@@ -53,7 +52,8 @@ class DashboardController extends Controller
             //        $q->where('school_id', $user->school_id)->where('academic_year_id', $activeYearId);
             //    })->get();
         } elseif ($user->hasRole('siswa')) {
-            $studentId = $user->student->id ?? 0;
+            $student = $user->student;
+            $studentId = $student->id ?? 0;
 
             // Cari KELAS SISWA SAAT INI berdasarkan sekolah dan tahun ajaran aktif
             $data['myClassroom'] = Classroom::where('school_id', $user->school_id)
@@ -64,50 +64,12 @@ class DashboardController extends Controller
 
             $data['visibleAssessments'] = collect();
 
-            if ($data['myClassroom'] && $studentId) {
-                $visibleAssessments = Assessment::where('school_id', $user->school_id)
-                    ->where('academic_year_id', $activeYearId)
-                    ->where('classroom_id', $data['myClassroom']->id)
-                    ->where('is_visible_to_students', true)
-                    ->with([
-                        'subject:id,nama_mapel',
-                        'assessmentType:id,nama',
-                        'scores' => fn ($query) => $query->where('student_id', $studentId),
-                    ])
-                    ->orderByDesc('tanggal')
+            if ($data['myClassroom'] && $student) {
+                $latestAssessments = $studentAssessmentService
+                    ->queryFor($student, $data['myClassroom'], $activeYearId)
+                    ->limit(3)
                     ->get();
-
-                $nonTestAssessmentIds = $visibleAssessments
-                    ->where('format', 'non-tes')
-                    ->pluck('id');
-                $nonTestScores = AssessmentCriteriaScore::where('student_id', $studentId)
-                    ->whereIn('assessment_id', $nonTestAssessmentIds)
-                    ->get()
-                    ->groupBy('assessment_id');
-
-                $data['visibleAssessments'] = $visibleAssessments->map(function ($assessment) use ($nonTestScores) {
-                    if ($assessment->format === 'non-tes') {
-                        $scores = $nonTestScores->get($assessment->id, collect());
-                        $average = $scores->isNotEmpty()
-                            ? $scores->avg('score') / max($assessment->scale ?? 4, 1) * 100
-                            : null;
-
-                        $result = match (true) {
-                            $average === null => 'Belum dinilai',
-                            $average >= 85 => 'Sangat Baik',
-                            $average >= 70 => 'Baik',
-                            $average >= 55 => 'Cukup',
-                            default => 'Perlu Bimbingan',
-                        };
-                    } else {
-                        $result = $assessment->scores->first()->score ?? 'Belum dinilai';
-                    }
-
-                    return [
-                        'assessment' => $assessment,
-                        'result' => $result,
-                    ];
-                });
+                $data['visibleAssessments'] = $studentAssessmentService->withResults($latestAssessments, $student);
             }
         }
 

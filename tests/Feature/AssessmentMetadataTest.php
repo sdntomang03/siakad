@@ -399,6 +399,62 @@ test('teachers can publish assessments for students and students only see publis
         ->assertDontSee('Bab 1');
 });
 
+test('student dashboard shows three latest shared assessments and full history has its own menu page', function () {
+    $context = createAssessmentMetadataContext();
+    $studentUser = User::factory()->create(['school_id' => $context['school']->id]);
+    $studentUser->assignRole(Role::firstOrCreate(['name' => 'siswa', 'guard_name' => 'web']));
+    $student = Student::create([
+        'school_id' => $context['school']->id,
+        'user_id' => $studentUser->id,
+        'nama_lengkap' => 'Ayu',
+        'jenis_kelamin' => 'P',
+    ]);
+    $context['classroom']->students()->attach($student->id);
+
+    foreach (range(1, 4) as $number) {
+        $assessment = Assessment::create([
+            'school_id' => $context['school']->id,
+            'academic_year_id' => $context['year']->id,
+            'classroom_id' => $context['classroom']->id,
+            'subject_id' => $context['subjects'][0]->id,
+            'employee_id' => $context['employee']->id,
+            'assessment_type_id' => $context['types'][0]->id,
+            'keterangan' => 'Penilaian Tambahan '.$number,
+            'tanggal' => '2026-10-'.(10 + $number),
+            'is_visible_to_students' => true,
+        ]);
+        AssessmentScore::create([
+            'assessment_id' => $assessment->id,
+            'student_id' => $student->id,
+            'score' => 60 + $number,
+        ]);
+    }
+
+    $this->actingAs($studentUser)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee(route('student-assessments.index'))
+        ->assertSee('Penilaian Saya')
+        ->assertSee('Penilaian Tambahan 2')
+        ->assertSee('Penilaian Tambahan 3')
+        ->assertSee('Penilaian Tambahan 4')
+        ->assertDontSee('Penilaian Tambahan 1')
+        ->assertDontSee('KBM & Kesiswaan', false);
+
+    $this->actingAs($studentUser)
+        ->get(route('student-assessments.index'))
+        ->assertOk()
+        ->assertSee('Penilaian Saya')
+        ->assertSee('Penilaian Tambahan 1')
+        ->assertSee('Penilaian Tambahan 2')
+        ->assertSee('Penilaian Tambahan 3')
+        ->assertSee('Penilaian Tambahan 4');
+
+    $this->actingAs($context['user'])
+        ->get(route('student-assessments.index'))
+        ->assertForbidden();
+});
+
 test('teachers cannot update another teacher assessment or use unassigned subjects and other school types', function () {
     $context = createAssessmentMetadataContext();
     $otherUser = User::factory()->create(['school_id' => $context['school']->id]);
