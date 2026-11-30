@@ -154,8 +154,20 @@
                                     @csrf
                                     @method('PATCH')
                                     <button type="submit"
-                                        class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 {{ $item->is_visible_to_students ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100 dark:hover:bg-amber-900' : 'border-brand-300 bg-brand-50 text-brand-900 hover:bg-brand-100 dark:border-brand-700 dark:bg-brand-900 dark:text-brand-100 dark:hover:bg-brand-800' }}">
-                                        {{ $item->is_visible_to_students ? 'Sembunyikan dari peserta didik' : 'Tampilkan ke peserta didik' }}
+                                        role="switch"
+                                        aria-checked="{{ $item->is_visible_to_students ? 'true' : 'false' }}"
+                                        aria-label="{{ $item->is_visible_to_students ? 'Sembunyikan penilaian dari peserta didik' : 'Tampilkan penilaian kepada peserta didik' }}"
+                                        title="{{ $item->is_visible_to_students ? 'Sembunyikan dari peserta didik' : 'Tampilkan kepada peserta didik' }}"
+                                        class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">
+                                        <span class="text-xs font-semibold {{ $item->is_visible_to_students ? 'text-brand-800 dark:text-brand-200' : 'text-slate-600 dark:text-slate-300' }}">
+                                            {{ $item->is_visible_to_students ? 'Ditampilkan' : 'Disembunyikan' }}
+                                        </span>
+                                        <span aria-hidden="true"
+                                            class="relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors {{ $item->is_visible_to_students ? 'bg-brand-700' : 'bg-slate-400 dark:bg-slate-600' }}">
+                                            <span
+                                                class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform {{ $item->is_visible_to_students ? 'translate-x-5' : 'translate-x-0' }}">
+                                            </span>
+                                        </span>
                                     </button>
                                 </form>
 
