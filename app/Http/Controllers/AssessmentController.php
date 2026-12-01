@@ -505,6 +505,7 @@ class AssessmentController extends Controller
         $subjects = collect();
         $assessmentTypes = AssessmentType::where('school_id', $schoolId)->orderBy('nama')->get();
         $averageScores = [];
+        $subjectAverages = [];
         $usedTypesPerSubject = [];
         $studentAverages = []; // Array Rata-Rata Keseluruhan Siswa
         $studentRanks = [];    // Array Ranking Siswa
@@ -567,6 +568,8 @@ class AssessmentController extends Controller
                     // Siapkan variabel penampung untuk perhitungan bobot
                     $totalWeightedScore = 0;
                     $totalBobot = 0;
+                    $subjectWeightedScores = [];
+                    $subjectWeights = [];
 
                     if (isset($temp[$stuId])) {
                         foreach ($temp[$stuId] as $subjId => $typeData) {
@@ -583,8 +586,16 @@ class AssessmentController extends Controller
 
                                 // 4. Kumpulkan total bobot yang digunakan
                                 $totalBobot += $bobot;
+                                $subjectWeightedScores[$subjId] = ($subjectWeightedScores[$subjId] ?? 0) + ($avg * $bobot);
+                                $subjectWeights[$subjId] = ($subjectWeights[$subjId] ?? 0) + $bobot;
                             }
                         }
+                    }
+
+                    foreach ($subjectWeightedScores as $subjId => $weightedScore) {
+                        $subjectAverages[$stuId][$subjId] = $subjectWeights[$subjId] > 0
+                            ? round($weightedScore / $subjectWeights[$subjId], 1)
+                            : null;
                     }
 
                     // Rata-rata keseluruhan = Total Nilai Berbobot dibagi Total Bobot
@@ -619,11 +630,29 @@ class AssessmentController extends Controller
 
         if ($request->input('export') === 'excel' && $request->filled(['classroom_id', 'subject_id'])) {
             return Excel::download(
-                new AssessmentTypeRecapExport($students, $subjects, $usedTypesPerSubject, $averageScores, $studentAverages, $studentRanks),
+                new AssessmentTypeRecapExport(
+                    $students,
+                    $subjects,
+                    $usedTypesPerSubject,
+                    $averageScores,
+                    $studentAverages,
+                    $studentRanks,
+                    $request->input('subject_id') === 'all'
+                ),
                 'rekap_jenis_kelas_'.$request->input('classroom_id').'.xlsx'
             );
         }
 
-        return view('assessments.recap_types', compact('classesData', 'students', 'subjects', 'assessmentTypes', 'usedTypesPerSubject', 'averageScores', 'studentAverages', 'studentRanks'));
+        return view('assessments.recap_types', compact(
+            'classesData',
+            'students',
+            'subjects',
+            'assessmentTypes',
+            'usedTypesPerSubject',
+            'averageScores',
+            'subjectAverages',
+            'studentAverages',
+            'studentRanks'
+        ));
     }
 }

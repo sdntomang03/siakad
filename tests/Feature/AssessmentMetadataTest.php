@@ -16,6 +16,7 @@ use App\Exports\AssessmentDetailExport;
 use App\Exports\AssessmentTypeRecapExport;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Excel as ExcelWriter;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Spatie\Permission\Models\Role;
 
 function createAssessmentMetadataContext(): array
@@ -166,6 +167,21 @@ test('teachers can filter and export assessment recap by assessment type', funct
         'student_id' => $context['student']->id,
         'score' => 94,
     ]);
+    $otherSubjectAssessment = Assessment::create([
+        'school_id' => $context['school']->id,
+        'academic_year_id' => $context['year']->id,
+        'classroom_id' => $context['classroom']->id,
+        'subject_id' => $context['subjects'][1]->id,
+        'employee_id' => $context['employee']->id,
+        'assessment_type_id' => $context['types'][1]->id,
+        'keterangan' => 'Sumatif akhir Bahasa',
+        'tanggal' => '2026-10-12',
+    ]);
+    AssessmentScore::create([
+        'assessment_id' => $otherSubjectAssessment->id,
+        'student_id' => $context['student']->id,
+        'score' => 86,
+    ]);
 
     $filters = [
         'classroom_id' => $context['classroom']->id,
@@ -184,10 +200,22 @@ test('teachers can filter and export assessment recap by assessment type', funct
         ->assertOk()
         ->assertSee('SA')
         ->assertSee('94')
+        ->assertSee('86')
         ->assertSee('Semua Jenis Penilaian')
         ->assertSee('Unduh Rekap Excel')
         ->assertSee('Unduh Gradebook Excel')
         ->assertDontSee('SH');
+
+    $allTypesResponse = $this->actingAs($context['user'])
+        ->get(route('assessments.recapByType', [
+            'classroom_id' => $context['classroom']->id,
+            'subject_id' => 'all',
+        ]))
+        ->assertOk()
+        ->assertSee('88.3')
+        ->assertSee('86');
+
+    expect(preg_match_all('/<th[^>]*>\s*Rata-Rata\s*<\/th>/', $allTypesResponse->getContent()))->toBe(2);
 
     Excel::fake();
 
@@ -197,9 +225,17 @@ test('teachers can filter and export assessment recap by assessment type', funct
 
     Excel::assertDownloaded('rekap_jenis_kelas_'.$context['classroom']->id.'.xlsx', function ($export) {
         $rows = $export->array();
+        $mathAverageColumn = array_search('Matematika - Rata-Rata', $rows[0], true);
+        $bahasaAverageColumn = array_search('Bahasa Indonesia - Rata-Rata', $rows[0], true);
 
         return in_array('Matematika - Sumatif Akhir', $rows[0], true)
+            && in_array('Bahasa Indonesia - Sumatif Akhir', $rows[0], true)
             && in_array(94, $rows[1])
+            && in_array(86, $rows[1])
+            && $mathAverageColumn !== false
+            && $bahasaAverageColumn !== false
+            && $rows[1][$mathAverageColumn] === '=IFERROR((E2*1)/SUM(IF(ISNUMBER(E2),1,0)),"")'
+            && $rows[1][$bahasaAverageColumn] === '=IFERROR((C2*1)/SUM(IF(ISNUMBER(C2),1,0)),"")'
             && ! in_array('Matematika - Sumatif Harian', $rows[0], true);
     });
 });
@@ -257,6 +293,64 @@ test('assessment recap exports produce valid xlsx workbooks', function () {
 
     expect(substr(Excel::raw($detailExport, ExcelWriter::XLSX), 0, 2))->toBe('PK')
         ->and(substr(Excel::raw($recapExport, ExcelWriter::XLSX), 0, 2))->toBe('PK');
+});
+
+test('all-subject recap workbook uses weighted Excel formulas for each subject average', function () {
+    $student = new Student;
+    $student->id = 17;
+    $student->nama_lengkap = 'Ayu';
+
+    $mathematics = new Subject;
+    $mathematics->id = 4;
+    $mathematics->nama_mapel = 'Matematika';
+
+    $language = new Subject;
+    $language->id = 8;
+    $language->nama_mapel = 'Bahasa Indonesia';
+
+    $dailyType = new AssessmentType;
+    $dailyType->id = 2;
+    $dailyType->nama = 'Harian';
+    $dailyType->bobot = 2;
+
+    $finalType = new AssessmentType;
+    $finalType->id = 3;
+    $finalType->nama = 'Sumatif';
+    $finalType->bobot = 1;
+
+    $export = new AssessmentTypeRecapExport(
+        collect([$student]),
+        collect([$mathematics, $language]),
+        [
+            $mathematics->id => [$dailyType->id => $dailyType, $finalType->id => $finalType],
+            $language->id => [$finalType->id => $finalType],
+        ],
+        [
+            $student->id => [
+                $mathematics->id => [$dailyType->id => 80, $finalType->id => 92],
+                $language->id => [$finalType->id => 86],
+            ],
+        ],
+        [$student->id => 86],
+        [$student->id => 1],
+        true
+    );
+    $temporaryFile = tempnam(sys_get_temp_dir(), 'assessment-recap-');
+    file_put_contents($temporaryFile, Excel::raw($export, ExcelWriter::XLSX));
+
+    try {
+        $workbook = IOFactory::createReader('Xlsx')->load($temporaryFile);
+        $sheet = $workbook->getActiveSheet();
+
+        expect($sheet->getCell('E2')->getValue())
+            ->toBe('=IFERROR((C2*2+D2*1)/SUM(IF(ISNUMBER(C2),2,0),IF(ISNUMBER(D2),1,0)),"")')
+            ->and($sheet->getCell('G2')->getValue())
+            ->toBe('=IFERROR((F2*1)/SUM(IF(ISNUMBER(F2),1,0)),"")');
+
+        $workbook->disconnectWorksheets();
+    } finally {
+        unlink($temporaryFile);
+    }
 });
 
 test('teachers can filter assessment history by subject and assessment type together', function () {

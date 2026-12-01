@@ -105,6 +105,7 @@
             </div>
 
             @if($subjects->count() > 0)
+            @php $showSubjectAverages = request('subject_id') === 'all'; @endphp
             <div class="overflow-x-auto">
                 <table class="w-full text-sm text-left text-slate-500 dark:text-slate-400">
                     <thead
@@ -124,7 +125,7 @@
 
                             @if((request('subject_id') === 'all' || request('subject_id') == $subject->id) &&
                             count($usedTypes) > 0)
-                            <th colspan="{{ count($usedTypes) }}"
+                            <th colspan="{{ count($usedTypes) + ($showSubjectAverages ? 1 : 0) }}"
                                 class="px-4 py-3 text-center border-b border-r border-slate-300 dark:border-slate-600 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 font-bold">
                                 {{ $subject->nama_mapel }}
                             </th>
@@ -153,6 +154,11 @@
                                 {{ $type->singkatan }}
                             </th>
                             @endforeach
+                            @if($showSubjectAverages)
+                            <th class="min-w-[100px] border-b border-r border-slate-300 bg-brand-50 px-3 py-3 text-center font-bold text-brand-800 dark:border-slate-600 dark:bg-brand-900/30 dark:text-brand-200">
+                                Rata-Rata
+                            </th>
+                            @endif
                             @endif
                             @endforeach
                         </tr>
@@ -187,6 +193,12 @@
                                 {{ $avg ?? '-' }}
                             </td>
                             @endforeach
+                            @if($showSubjectAverages)
+                            @php $subjectAverage = $subjectAverages[$siswa->id][$subject->id] ?? null; @endphp
+                            <td class="border-r border-slate-200 bg-brand-50/60 px-3 py-3 text-center font-bold text-brand-800 dark:border-slate-700 dark:bg-brand-900/20 dark:text-brand-200">
+                                {{ $subjectAverage ?? '-' }}
+                            </td>
+                            @endif
                             @endif
                             @endforeach
 
