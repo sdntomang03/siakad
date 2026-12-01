@@ -81,14 +81,16 @@ test('teachers can view and download the roster for a selected homeroom class', 
         ->assertDontSee('Ayu Kelas Lima');
     expect(substr_count($page->getContent(), route('announcements.index')))->toBe(1);
 
-    $this->actingAs($context['user'])
+    $selectedClassPage = $this->actingAs($context['user'])
         ->get(route('teacher-students.index', ['classroom_id' => $context['classroom']->hashid]))
-        ->assertOk()
-        ->assertSee('Ayu Kelas Lima')
+        ->assertOk();
+
+    $selectedClassPage->assertSee('Ayu Kelas Lima')
         ->assertDontSee('Budi Kelas Enam')
         ->assertSee(route('classrooms.export_excel', $context['classroom']), false)
         ->assertSee(route('classrooms.export_google_contacts', $context['classroom']), false)
         ->assertSee(route('classrooms.download_photos', $context['classroom']), false);
+    expect(substr_count($selectedClassPage->getContent(), '<svg aria-hidden="true" class="h-4 w-4 shrink-0"'))->toBe(4);
 
     Excel::fake();
 
