@@ -42,7 +42,7 @@ class AssessmentTypeRecapExport implements FromArray, ShouldAutoSize, WithStyles
             }
 
             $typeColumnsBySubject[$subject->id] = $typeColumns;
-            if ($this->includeSubjectAverages) {
+            if ($this->includeSubjectAverages && count($types) > 1) {
                 $headings[] = $subject->nama_mapel.' - Rata-Rata';
             }
         }
@@ -65,7 +65,7 @@ class AssessmentTypeRecapExport implements FromArray, ShouldAutoSize, WithStyles
                     $row[] = $this->averageScores[$student->id][$subject->id][$type->id] ?? '';
                 }
 
-                if ($this->includeSubjectAverages) {
+                if ($this->includeSubjectAverages && count($types) > 1) {
                     $row[] = $this->subjectAverageFormula(
                         $typeColumnsBySubject[$subject->id],
                         $excelRow

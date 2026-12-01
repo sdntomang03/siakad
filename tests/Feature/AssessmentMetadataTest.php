@@ -195,7 +195,7 @@ test('teachers can filter and export assessment recap by assessment type', funct
         ->assertSee('Jenis Penilaian')
         ->assertSee('Semua Jenis Penilaian');
 
-    $this->actingAs($context['user'])
+    $singleTypeResponse = $this->actingAs($context['user'])
         ->get(route('assessments.recapByType', $filters))
         ->assertOk()
         ->assertSee('SA')
@@ -206,6 +206,8 @@ test('teachers can filter and export assessment recap by assessment type', funct
         ->assertSee('Unduh Gradebook Excel')
         ->assertDontSee('SH');
 
+    expect(preg_match_all('/<th[^>]*>\s*Rata-Rata\s*<\/th>/', $singleTypeResponse->getContent()))->toBe(0);
+
     $allTypesResponse = $this->actingAs($context['user'])
         ->get(route('assessments.recapByType', [
             'classroom_id' => $context['classroom']->id,
@@ -215,7 +217,7 @@ test('teachers can filter and export assessment recap by assessment type', funct
         ->assertSee('88.3')
         ->assertSee('86');
 
-    expect(preg_match_all('/<th[^>]*>\s*Rata-Rata\s*<\/th>/', $allTypesResponse->getContent()))->toBe(2);
+    expect(preg_match_all('/<th[^>]*>\s*Rata-Rata\s*<\/th>/', $allTypesResponse->getContent()))->toBe(1);
 
     Excel::fake();
 
@@ -225,17 +227,13 @@ test('teachers can filter and export assessment recap by assessment type', funct
 
     Excel::assertDownloaded('rekap_jenis_kelas_'.$context['classroom']->id.'.xlsx', function ($export) {
         $rows = $export->array();
-        $mathAverageColumn = array_search('Matematika - Rata-Rata', $rows[0], true);
-        $bahasaAverageColumn = array_search('Bahasa Indonesia - Rata-Rata', $rows[0], true);
 
         return in_array('Matematika - Sumatif Akhir', $rows[0], true)
             && in_array('Bahasa Indonesia - Sumatif Akhir', $rows[0], true)
             && in_array(94, $rows[1])
             && in_array(86, $rows[1])
-            && $mathAverageColumn !== false
-            && $bahasaAverageColumn !== false
-            && $rows[1][$mathAverageColumn] === '=IFERROR((E2*1)/SUM(IF(ISNUMBER(E2),1,0)),"")'
-            && $rows[1][$bahasaAverageColumn] === '=IFERROR((C2*1)/SUM(IF(ISNUMBER(C2),1,0)),"")'
+            && ! in_array('Matematika - Rata-Rata', $rows[0], true)
+            && ! in_array('Bahasa Indonesia - Rata-Rata', $rows[0], true)
             && ! in_array('Matematika - Sumatif Harian', $rows[0], true);
     });
 });
@@ -295,7 +293,7 @@ test('assessment recap exports produce valid xlsx workbooks', function () {
         ->and(substr(Excel::raw($recapExport, ExcelWriter::XLSX), 0, 2))->toBe('PK');
 });
 
-test('all-subject recap workbook uses weighted Excel formulas for each subject average', function () {
+test('all-subject recap workbook averages only subjects with multiple assessment types', function () {
     $student = new Student;
     $student->id = 17;
     $student->nama_lengkap = 'Ayu';
@@ -344,8 +342,10 @@ test('all-subject recap workbook uses weighted Excel formulas for each subject a
 
         expect($sheet->getCell('E2')->getValue())
             ->toBe('=IFERROR((C2*2+D2*1)/SUM(IF(ISNUMBER(C2),2,0),IF(ISNUMBER(D2),1,0)),"")')
-            ->and($sheet->getCell('G2')->getValue())
-            ->toBe('=IFERROR((F2*1)/SUM(IF(ISNUMBER(F2),1,0)),"")');
+            ->and($sheet->getCell('F1')->getValue())
+            ->toBe('Bahasa Indonesia - Sumatif')
+            ->and($sheet->getCell('F2')->getValue())
+            ->toBe(86);
 
         $workbook->disconnectWorksheets();
     } finally {

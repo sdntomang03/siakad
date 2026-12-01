@@ -125,7 +125,7 @@
 
                             @if((request('subject_id') === 'all' || request('subject_id') == $subject->id) &&
                             count($usedTypes) > 0)
-                            <th colspan="{{ count($usedTypes) + ($showSubjectAverages ? 1 : 0) }}"
+                            <th colspan="{{ count($usedTypes) + ($showSubjectAverages && count($usedTypes) > 1 ? 1 : 0) }}"
                                 class="px-4 py-3 text-center border-b border-r border-slate-300 dark:border-slate-600 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 font-bold">
                                 {{ $subject->nama_mapel }}
                             </th>
@@ -154,7 +154,7 @@
                                 {{ $type->singkatan }}
                             </th>
                             @endforeach
-                            @if($showSubjectAverages)
+                            @if($showSubjectAverages && count($usedTypes) > 1)
                             <th class="min-w-[100px] border-b border-r border-slate-300 bg-brand-50 px-3 py-3 text-center font-bold text-brand-800 dark:border-slate-600 dark:bg-brand-900/30 dark:text-brand-200">
                                 Rata-Rata
                             </th>
@@ -193,7 +193,7 @@
                                 {{ $avg ?? '-' }}
                             </td>
                             @endforeach
-                            @if($showSubjectAverages)
+                            @if($showSubjectAverages && count($usedTypes) > 1)
                             @php $subjectAverage = $subjectAverages[$siswa->id][$subject->id] ?? null; @endphp
                             <td class="border-r border-slate-200 bg-brand-50/60 px-3 py-3 text-center font-bold text-brand-800 dark:border-slate-700 dark:bg-brand-900/20 dark:text-brand-200">
                                 {{ $subjectAverage ?? '-' }}

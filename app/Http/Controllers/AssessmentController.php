@@ -593,6 +593,10 @@ class AssessmentController extends Controller
                     }
 
                     foreach ($subjectWeightedScores as $subjId => $weightedScore) {
+                        if (count($usedTypesPerSubject[$subjId] ?? []) < 2) {
+                            continue;
+                        }
+
                         $subjectAverages[$stuId][$subjId] = $subjectWeights[$subjId] > 0
                             ? round($weightedScore / $subjectWeights[$subjId], 1)
                             : null;
