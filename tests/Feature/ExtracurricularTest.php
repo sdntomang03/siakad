@@ -3,11 +3,14 @@
 use App\Exports\ExtracurricularsExport;
 use App\Models\AcademicYear;
 use App\Models\Classroom;
+use App\Models\Employee;
 use App\Models\Extracurricular;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use Maatwebsite\Excel\Excel as ExcelWriter;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Spatie\Permission\Models\Role;
 
 function createExtracurricularRoleUser(string $roleName, int $schoolId): User
@@ -259,14 +262,14 @@ test('a teacher can download extracurricular data for the selected homeroom clas
 
     $school = School::create(['nama_sekolah' => 'Sekolah Kelas']);
     $teacher = createExtracurricularRoleUser('guru', $school->id);
-    $employee = \App\Models\Employee::create([
+    $employee = Employee::create([
         'school_id' => $school->id,
         'user_id' => $teacher->id,
         'kategori_pegawai' => 'guru',
         'nama_lengkap' => 'Guru Kelas',
         'jenis_kelamin' => 'P',
     ]);
-    $otherEmployee = \App\Models\Employee::create([
+    $otherEmployee = Employee::create([
         'school_id' => $school->id,
         'kategori_pegawai' => 'guru',
         'nama_lengkap' => 'Guru Lain',
@@ -318,6 +321,80 @@ test('a teacher can download extracurricular data for the selected homeroom clas
     $this->actingAs($teacher)
         ->get(route('extracurriculars.export', ['classroom_id' => $otherClassroom->hashid]))
         ->assertForbidden();
+});
+
+test('the extracurricular workbook includes a participant sheet for every school extracurricular', function () {
+    $school = School::create(['nama_sekolah' => 'Sekolah Rekap']);
+    $academicYear = AcademicYear::create([
+        'school_id' => $school->id,
+        'tahun_ajaran' => '2026/2027',
+        'semester' => 'Ganjil',
+        'is_active' => true,
+    ]);
+    $classroom = Classroom::create([
+        'school_id' => $school->id,
+        'academic_year_id' => $academicYear->id,
+        'tingkat' => '5',
+        'nama_kelas' => 'A',
+        'kapasitas' => 30,
+    ]);
+    $otherClassroom = Classroom::create([
+        'school_id' => $school->id,
+        'academic_year_id' => $academicYear->id,
+        'tingkat' => '6',
+        'nama_kelas' => 'B',
+        'kapasitas' => 30,
+    ]);
+    $pramuka = Extracurricular::create([
+        'school_id' => $school->id,
+        'nama_ekskul' => 'Pramuka',
+    ]);
+    $futsal = Extracurricular::create([
+        'school_id' => $school->id,
+        'nama_ekskul' => 'Futsal',
+    ]);
+    $student = Student::create([
+        'school_id' => $school->id,
+        'nama_lengkap' => 'Ayu Peserta',
+        'jenis_kelamin' => 'P',
+        'nisn' => '0012345678',
+    ]);
+    $classroom->students()->attach($student);
+    $student->extracurriculars()->attach($pramuka);
+    $otherStudent = Student::create([
+        'school_id' => $school->id,
+        'nama_lengkap' => 'Budi Kelas Enam',
+        'jenis_kelamin' => 'L',
+        'nisn' => '0098765432',
+    ]);
+    $otherClassroom->students()->attach($otherStudent);
+    $otherStudent->extracurriculars()->attach($pramuka);
+
+    $contents = Excel::raw(
+        new ExtracurricularsExport($school->id, $academicYear->id, $classroom->id),
+        ExcelWriter::XLSX
+    );
+    $temporaryFile = tempnam(sys_get_temp_dir(), 'siakad-extracurricular-');
+    file_put_contents($temporaryFile, $contents);
+
+    try {
+        $workbook = IOFactory::createReader('Xlsx')->load($temporaryFile);
+
+        expect($workbook->getSheetNames())->toBe(['Rekap Siswa', 'Futsal', 'Pramuka']);
+        expect($workbook->getSheetByName('Rekap Siswa')->getCell('E2')->getValue())->toBe('Pramuka');
+        expect($workbook->getSheetByName('Pramuka')->getCell('D2')->getValue())->toBe('Ayu Peserta');
+        expect($workbook->getSheetByName('Pramuka')->getCell('B2')->getValue())->toBe('0012345678');
+        expect($workbook->getSheetByName('Pramuka')->getHighestRow())->toBe(2);
+        expect($workbook->getSheetByName('Futsal')->getCell('A2')->getValue())
+            ->toBe('Belum ada peserta ekstrakurikuler ini.');
+        expect($workbook->getSheetByName('Pramuka')->getStyle('A1')->getFill()->getStartColor()->getRGB())
+            ->toBe('173C32');
+        expect($workbook->getSheetByName('Pramuka')->getFreezePane())->toBe('A2');
+
+        $workbook->disconnectWorksheets();
+    } finally {
+        unlink($temporaryFile);
+    }
 });
 
 test('superadmin dashboard offers an extracurricular export for a selected school', function () {
