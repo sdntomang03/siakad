@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Exports\ExtracurricularsExport;
 use App\Models\AcademicYear;
+use App\Models\Classroom;
 use App\Models\Extracurricular;
 use App\Models\School;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Validation\Rule;
+use Vinkla\Hashids\Facades\Hashids;
 
 class ExtracurricularController extends Controller
 {
@@ -18,12 +20,15 @@ class ExtracurricularController extends Controller
         $user = auth()->user();
         $isSuperadmin = $user->hasRole('superadmin');
         abort_unless($isSuperadmin || $user->hasAnyRole(['guru', 'operator']), 403);
+        $validated = $request->validate([
+            'classroom_id' => 'nullable|string',
+        ]);
 
         if ($isSuperadmin) {
-            $validated = $request->validate([
+            $schoolSelection = $request->validate([
                 'school_id' => 'required|integer|exists:schools,id',
             ]);
-            $school = School::findOrFail($validated['school_id']);
+            $school = School::findOrFail($schoolSelection['school_id']);
             $schoolId = $school->id;
         } else {
             abort_unless($user->school_id, 403);
@@ -36,9 +41,29 @@ class ExtracurricularController extends Controller
             ->first()
             ?? AcademicYear::where('school_id', $schoolId)->latest()->first();
 
+        $classroom = null;
+        if (! empty($validated['classroom_id'])) {
+            $classroomId = Hashids::decode($validated['classroom_id'])[0] ?? null;
+            abort_if(! $classroomId, 404);
+
+            $classroomQuery = Classroom::where('school_id', $schoolId);
+            if ($activeYear) {
+                $classroomQuery->where('academic_year_id', $activeYear->id);
+            }
+            $classroom = $classroomQuery->findOrFail($classroomId);
+
+            if ($user->hasRole('guru')) {
+                abort_unless($classroom->homeroom_teacher_id === $user->employee?->id, 403);
+            }
+        }
+
+        $classroomSuffix = $classroom
+            ? '_kelas_'.Str::slug($classroom->tingkat.'_'.$classroom->nama_kelas)
+            : '';
+
         return Excel::download(
-            new ExtracurricularsExport($schoolId, $activeYear?->id),
-            'Rekap_Ekskul_'.Str::slug($school->nama_sekolah).'_'.now()->format('Ymd').'.xlsx'
+            new ExtracurricularsExport($schoolId, $activeYear?->id, $classroom?->id),
+            'Rekap_Ekskul_'.Str::slug($school->nama_sekolah).$classroomSuffix.'_'.now()->format('Ymd').'.xlsx'
         );
     }
 

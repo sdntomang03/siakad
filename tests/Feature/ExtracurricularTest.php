@@ -254,6 +254,72 @@ test('teachers and operators can download the whole school extracurricular repor
     });
 });
 
+test('a teacher can download extracurricular data for the selected homeroom class only', function () {
+    Excel::fake();
+
+    $school = School::create(['nama_sekolah' => 'Sekolah Kelas']);
+    $teacher = createExtracurricularRoleUser('guru', $school->id);
+    $employee = \App\Models\Employee::create([
+        'school_id' => $school->id,
+        'user_id' => $teacher->id,
+        'kategori_pegawai' => 'guru',
+        'nama_lengkap' => 'Guru Kelas',
+        'jenis_kelamin' => 'P',
+    ]);
+    $otherEmployee = \App\Models\Employee::create([
+        'school_id' => $school->id,
+        'kategori_pegawai' => 'guru',
+        'nama_lengkap' => 'Guru Lain',
+        'jenis_kelamin' => 'L',
+    ]);
+    $academicYear = AcademicYear::create([
+        'school_id' => $school->id,
+        'tahun_ajaran' => '2026/2027',
+        'semester' => 'Ganjil',
+        'is_active' => true,
+    ]);
+    $classroom = Classroom::create([
+        'school_id' => $school->id,
+        'academic_year_id' => $academicYear->id,
+        'homeroom_teacher_id' => $employee->id,
+        'tingkat' => '5',
+        'nama_kelas' => 'A',
+        'kapasitas' => 30,
+    ]);
+    $otherClassroom = Classroom::create([
+        'school_id' => $school->id,
+        'academic_year_id' => $academicYear->id,
+        'homeroom_teacher_id' => $otherEmployee->id,
+        'tingkat' => '6',
+        'nama_kelas' => 'B',
+        'kapasitas' => 30,
+    ]);
+    $student = createExtracurricularStudent($school->id);
+    $otherStudent = createExtracurricularStudent($school->id);
+    $classroom->students()->attach($student);
+    $otherClassroom->students()->attach($otherStudent);
+
+    $this->actingAs($teacher)
+        ->get(route('teacher-students.index', ['classroom_id' => $classroom->hashid]))
+        ->assertOk()
+        ->assertSee(route('extracurriculars.export', ['classroom_id' => $classroom->hashid]), false)
+        ->assertSee('Download Rekap Ekstrakurikuler');
+
+    $this->actingAs($teacher)
+        ->get(route('extracurriculars.export', ['classroom_id' => $classroom->hashid]))
+        ->assertOk();
+
+    Excel::assertDownloaded(
+        'Rekap_Ekskul_sekolah-kelas_kelas_5-a_'.now()->format('Ymd').'.xlsx',
+        fn (ExtracurricularsExport $export) => $export->collection()->modelKeys() === [$student->id]
+            && $export->collection()->first()->classrooms->first()->id === $classroom->id
+    );
+
+    $this->actingAs($teacher)
+        ->get(route('extracurriculars.export', ['classroom_id' => $otherClassroom->hashid]))
+        ->assertForbidden();
+});
+
 test('superadmin dashboard offers an extracurricular export for a selected school', function () {
     Excel::fake();
 

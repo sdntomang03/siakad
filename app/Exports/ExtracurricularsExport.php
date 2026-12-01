@@ -17,7 +17,8 @@ class ExtracurricularsExport extends DefaultValueBinder implements FromCollectio
 {
     public function __construct(
         private readonly int $schoolId,
-        private readonly ?int $academicYearId
+        private readonly ?int $academicYearId,
+        private readonly ?int $classroomId = null
     ) {
     }
 
@@ -25,6 +26,16 @@ class ExtracurricularsExport extends DefaultValueBinder implements FromCollectio
     {
         return Student::query()
             ->where('school_id', $this->schoolId)
+            ->when(
+                $this->classroomId,
+                fn ($students) => $students->whereHas('classrooms', fn ($classrooms) => $classrooms
+                    ->where('classrooms.id', $this->classroomId)
+                    ->where('classrooms.school_id', $this->schoolId)
+                    ->when(
+                        $this->academicYearId,
+                        fn ($classrooms) => $classrooms->where('academic_year_id', $this->academicYearId)
+                    ))
+            )
             ->with([
                 'extracurriculars' => fn ($query) => $query
                     ->where('school_id', $this->schoolId)
@@ -35,6 +46,10 @@ class ExtracurricularsExport extends DefaultValueBinder implements FromCollectio
                         $this->academicYearId,
                         fn ($classrooms) => $classrooms->where('academic_year_id', $this->academicYearId),
                         fn ($classrooms) => $classrooms->whereNull('classrooms.id')
+                    )
+                    ->when(
+                        $this->classroomId,
+                        fn ($classrooms) => $classrooms->where('classrooms.id', $this->classroomId)
                     )
                     ->orderBy('nama_kelas'),
             ])

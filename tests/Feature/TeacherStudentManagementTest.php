@@ -71,13 +71,15 @@ test('teachers can view and download the roster for a selected homeroom class', 
     $context['classroom']->students()->attach($student);
     $context['otherClassroom']->students()->attach($otherStudent);
 
-    $this->actingAs($context['user'])
+    $page = $this->actingAs($context['user'])
         ->get(route('teacher-students.index'))
-        ->assertOk()
-        ->assertSee(route('teacher-students.index'), false)
+        ->assertOk();
+
+    $page->assertSee(route('teacher-students.index'), false)
         ->assertSee('Kelas 5 A')
         ->assertDontSee('Kelas 6 B')
         ->assertDontSee('Ayu Kelas Lima');
+    expect(substr_count($page->getContent(), route('announcements.index')))->toBe(1);
 
     $this->actingAs($context['user'])
         ->get(route('teacher-students.index', ['classroom_id' => $context['classroom']->hashid]))

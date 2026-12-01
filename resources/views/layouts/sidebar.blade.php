@@ -206,11 +206,6 @@
                     icon="M9 5l7 7-7 7">
                     Catatan Siswa
                 </x-sidebar-link>
-                <x-sidebar-link :href="route('announcements.index')" :active="request()->routeIs('announcements.*')"
-                    icon="M9 5l7 7-7 7">
-                    Pengumuman
-                </x-sidebar-link>
-
                 <!-- Menu Baru: Jadwal Pelajaran -->
                 <x-sidebar-link :href="route('jadwal.index')" :active="request()->routeIs('jadwal.*')"
                     icon="M9 5l7 7-7 7">
