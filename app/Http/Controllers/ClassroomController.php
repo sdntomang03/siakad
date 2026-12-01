@@ -285,7 +285,7 @@ class ClassroomController extends Controller
             }
         }
 
-        $namaFile = 'Data_Siswa_Kelas_'.str_replace(' ', '_', $classroom->nama_kelas).'.xlsx';
+        $namaFile = 'Data_Siswa_Kelas_'.str_replace(' ', '_', $classroom->tingkat.'_'.$classroom->nama_kelas).'.xlsx';
 
         // Panggil StudentsExport dengan mengirim (school_id, classroom_id)
         return Excel::download(new StudentsExport($classroom->school_id, $classroom->id), $namaFile);

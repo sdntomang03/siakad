@@ -371,8 +371,10 @@ test('teachers can publish assessments for students and students only see publis
         ->assertOk()
         ->assertSee('Bab 1')
         ->assertSee('82.5')
-        ->assertSee('<article', false)
-        ->assertSee('grid grid-cols-1 gap-4 p-4 md:grid-cols-2 xl:grid-cols-3 sm:p-5', false);
+        ->assertSee('<table', false)
+        ->assertSee('Mata Pelajaran')
+        ->assertSee('Tanggal')
+        ->assertSee('Hasil');
 
     $this->actingAs($context['user'])
         ->patchJson(route('assessments.toggle-student-visibility', $observation))

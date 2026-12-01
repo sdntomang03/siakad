@@ -251,10 +251,42 @@
                     </div>
                 </div>
                 @if($visibleAssessments->isNotEmpty())
-                <div class="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 xl:grid-cols-3 sm:p-5">
-                    @foreach($visibleAssessments as $item)
-                    <x-student-assessment-card :item="$item" />
-                    @endforeach
+                <div class="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                    role="region" aria-label="Tabel penilaian terbaru" tabindex="0">
+                    <table class="min-w-[36rem] w-full text-left text-sm">
+                        <caption class="sr-only">Penilaian terbaru yang dibagikan oleh guru</caption>
+                        <thead class="bg-slate-50 text-xs font-semibold text-slate-600 dark:bg-slate-700/60 dark:text-slate-200">
+                            <tr>
+                                <th scope="col" class="px-5 py-3">Mata Pelajaran</th>
+                                <th scope="col" class="px-5 py-3">Penilaian</th>
+                                <th scope="col" class="whitespace-nowrap px-5 py-3">Tanggal</th>
+                                <th scope="col" class="px-5 py-3">Hasil</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+                            @foreach($visibleAssessments as $item)
+                            <tr class="transition-colors hover:bg-slate-50 dark:hover:bg-slate-700">
+                                <td class="px-5 py-4 font-medium text-slate-900 dark:text-white">
+                                    {{ $item['assessment']->subject->nama_mapel ?? '-' }}
+                                </td>
+                                <td class="px-5 py-4">
+                                    <div class="font-semibold text-slate-900 dark:text-white">
+                                        {{ $item['assessment']->keterangan }}
+                                    </div>
+                                    <div class="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                                        {{ $item['assessment']->assessmentType->nama ?? 'Penilaian' }}
+                                    </div>
+                                </td>
+                                <td class="whitespace-nowrap px-5 py-4 text-slate-600 dark:text-slate-300">
+                                    {{ $item['assessment']->tanggal->format('d M Y') }}
+                                </td>
+                                <td class="px-5 py-4 font-bold text-brand-800 dark:text-brand-200">
+                                    {{ $item['result'] }}
+                                </td>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
                 </div>
                 @else
                 <p class="px-5 py-6 text-sm text-slate-600 dark:text-slate-300">Belum ada penilaian yang dibagikan untuk kelas Anda.</p>

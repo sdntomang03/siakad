@@ -34,6 +34,7 @@ use App\Http\Controllers\ReportSubmissionController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\StudentAssessmentController;
 use App\Http\Controllers\StudentFinalNoteController;
+use App\Http\Controllers\TeacherStudentController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\SuperAdmin\RolePermissionController;
 use App\Http\Controllers\SuperAdmin\SchoolController;
@@ -76,6 +77,10 @@ Route::middleware('auth')->group(function () {
     Route::resource('employees', EmployeeController::class)->only(['edit', 'update']);
     Route::put('/students/{id}/ajax-update', [StudentController::class, 'updateAjax'])->name('students.ajax-update');
 });
+
+Route::middleware(['auth', 'role:guru'])
+    ->get('/daftar-siswa', [TeacherStudentController::class, 'index'])
+    ->name('teacher-students.index');
 
 Route::middleware(['auth', 'role:siswa'])->get('/penilaian-saya', [StudentAssessmentController::class, 'index'])
     ->name('student-assessments.index');

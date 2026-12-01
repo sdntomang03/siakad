@@ -186,8 +186,8 @@
                 @endhasanyrole
 
                 @role('guru')
-                <x-sidebar-link :href="route('classrooms.index')" :active="request()->routeIs('classrooms.*')"
-                    icon="M9 5l7 7-7 7">
+                <x-sidebar-link :href="route('teacher-students.index')" :active="request()->routeIs('teacher-students.*')"
+                    icon="M16 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2m16 0v-2a4 4 0 00-3-3.87M12 7a4 4 0 11-8 0 4 4 0 018 0zm6-1a4 4 0 010 8">
                     Daftar Siswa
                 </x-sidebar-link>
                 <x-sidebar-link :href="route('assessments.index')" :active="request()->routeIs('assessments.*')"
