@@ -127,10 +127,30 @@
                     @csrf
                     <div
                         class="p-5 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <h3 class="text-base font-bold text-slate-700 dark:text-slate-300">Status Rapor Terkini</h3>
+                        <div>
+                            <h3 class="text-base font-bold text-slate-700 dark:text-slate-300">Status Rapor Terkini</h3>
+                            @if($selectedClassroom)
+                            <p class="mt-1 text-xs text-slate-500">
+                                Daftar siswa Kelas {{ $selectedClassroom->tingkat }} {{ $selectedClassroom->nama_kelas }}
+                            </p>
+                            @endif
+                        </div>
 
                         {{-- Tombol Aksi Massal (Muncul Jika Ada yang Dicentang) --}}
                         <div class="flex flex-wrap items-center gap-2">
+                            @if($classrooms->isNotEmpty())
+                            <form method="GET" action="{{ route('report-submissions.index') }}" class="flex items-center gap-2">
+                                <label for="report-classroom" class="text-xs font-semibold text-slate-600 dark:text-slate-300">Kelas</label>
+                                <select id="report-classroom" name="classroom_id" onchange="this.form.submit()"
+                                    class="min-h-10 rounded-md border-slate-300 bg-white text-sm text-slate-700 focus:border-brand-600 focus:ring-brand-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">
+                                    @foreach($classrooms as $classroom)
+                                    <option value="{{ $classroom->id }}" @selected($selectedClassroom && $selectedClassroom->id === $classroom->id)>
+                                        Kelas {{ $classroom->tingkat }} {{ $classroom->nama_kelas }}
+                                    </option>
+                                    @endforeach
+                                </select>
+                            </form>
+                            @endif
                             <button x-show="selectedHistory.length > 0" style="display: none;" type="submit"
                                 name="posisi" value="Dibawa Siswa"
                                 formaction="{{ route('report-submissions.bulk-update-history') }}"
@@ -170,40 +190,50 @@
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
-                                @forelse($submissions as $s)
+                                @forelse($studentStatuses as $student)
+                                @php
+                                    $submission = $submissionsByStudent->get($student->id);
+                                @endphp
                                 <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                                     <td class="px-6 py-4">
-                                        {{-- Checkbox per baris --}}
-                                        <input type="checkbox" name="submission_ids[]" value="{{ $s->id }}"
+                                        @if($submission)
+                                        <input type="checkbox" name="submission_ids[]" value="{{ $submission->id }}"
                                             x-model="selectedHistory"
                                             class="history-checkbox rounded border-slate-300 text-brand-600 focus:ring-brand-500 h-4 w-4 cursor-pointer">
+                                        @else
+                                        <span class="block h-4 w-4" aria-hidden="true"></span>
+                                        @endif
                                     </td>
                                     <td class="px-6 py-4 font-bold text-slate-800 dark:text-slate-200">{{
-                                        $s->student->nama_lengkap ?? '—' }}</td>
-                                    <td class="px-6 py-4">{{ $s->classroom->tingkat ?? '' }} {{
-                                        $s->classroom->nama_kelas ?? '—' }}</td>
+                                        $student->nama_lengkap }}</td>
+                                    <td class="px-6 py-4">{{ $selectedClassroom->tingkat ?? '' }} {{
+                                        $selectedClassroom->nama_kelas ?? '—' }}</td>
                                     <td class="px-6 py-4">
-                                        @if($s->academicYear)
-                                        {{ $s->academicYear->tahun_ajaran }} | {{ $s->academicYear->semester }}
+                                        @if($submission && $submission->academicYear)
+                                        {{ $submission->academicYear->tahun_ajaran }} | {{ $submission->academicYear->semester }}
                                         @else
                                         —
                                         @endif
                                     </td>
                                     <td class="px-6 py-4">
-                                        @if($s->posisi === 'Di Sekolah')
+                                        @if($submission && $submission->posisi === 'Di Sekolah')
                                         <span
                                             class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                                             Di Sekolah
                                         </span>
-                                        @else
+                                        @elseif($submission)
                                         <span
                                             class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
                                             Dibawa Siswa
                                         </span>
+                                        @else
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                            Belum dicatat
+                                        </span>
                                         @endif
                                     </td>
                                     <td class="px-6 py-4 text-xs">
-                                        {{ $s->updated_at->format('d M Y, H:i') }}
+                                        {{ $submission ? $submission->updated_at->format('d M Y, H:i') : '—' }}
                                     </td>
                                 </tr>
                                 @empty
@@ -217,9 +247,9 @@
                     </div>
                 </form>
 
-                @if($submissions->hasPages())
+                @if($studentStatuses instanceof \Illuminate\Contracts\Pagination\Paginator && $studentStatuses->hasPages())
                 <div class="p-4 border-t border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
-                    {{ $submissions->links() }}
+                    {{ $studentStatuses->links() }}
                 </div>
                 @endif
             </div>

@@ -64,7 +64,7 @@ class ReportSubmissionController extends Controller
         return back()->with('success', 'Riwayat rapor terpilih berhasil dihapus permanen.');
     }
 
-    public function index()
+    public function index(Request $request)
     {
         $user = auth()->user();
         $schoolId = $user->school_id ?? optional($user->employee)->school_id;
@@ -97,6 +97,11 @@ class ReportSubmissionController extends Controller
 
         // Ambil array ID kelas yang diampu
         $classIds = $myClassrooms->pluck('id')->all();
+        $selectedClassroomId = (int) $request->input('classroom_id');
+        if (! $selectedClassroomId || ! in_array($selectedClassroomId, $classIds, true)) {
+            $selectedClassroomId = $myClassrooms->first()?->id;
+        }
+        $selectedClassroom = $myClassrooms->firstWhere('id', $selectedClassroomId);
 
         // 3. Memuat relasi academicYear ke dalam query list riwayat
         $query = ReportSubmission::with('student', 'classroom', 'academicYear');
@@ -114,7 +119,30 @@ class ReportSubmissionController extends Controller
             $query->where('academic_year_id', $academicYearId);
         }
 
+        if ($selectedClassroomId) {
+            $query->where('classroom_id', $selectedClassroomId);
+        } else {
+            $query->whereRaw('1 = 0');
+        }
+
         $submissions = $query->orderBy('updated_at', 'desc')->paginate(20);
+        $submissions->appends($request->only('classroom_id'));
+
+        $studentStatuses = collect();
+        if ($selectedClassroomId) {
+            $studentStatuses = Student::whereHas('classrooms', fn ($q) => $q->where('classrooms.id', $selectedClassroomId))
+                ->orderBy('nama_lengkap')
+                ->paginate(20)
+                ->withQueryString();
+
+            $submissionsByStudent = ReportSubmission::where('classroom_id', $selectedClassroomId)
+                ->where('academic_year_id', $academicYearId)
+                ->whereIn('student_id', $studentStatuses->getCollection()->pluck('id'))
+                ->get()
+                ->keyBy('student_id');
+        } else {
+            $submissionsByStudent = collect();
+        }
 
         // 4. Ambil daftar siswa untuk keperluan form di panel atas
         if ($user->hasRole('superadmin')) {
@@ -130,6 +158,9 @@ class ReportSubmissionController extends Controller
             'submissions' => $submissions,
             'students' => $students,
             'classrooms' => $myClassrooms,
+            'selectedClassroom' => $selectedClassroom,
+            'studentStatuses' => $studentStatuses,
+            'submissionsByStudent' => $submissionsByStudent,
         ]);
     }
 
