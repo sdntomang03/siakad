@@ -131,7 +131,8 @@ class ReportSubmissionController extends Controller
         $studentStatuses = collect();
         if ($selectedClassroomId) {
             $studentStatuses = Student::whereHas('classrooms', fn ($q) => $q->where('classrooms.id', $selectedClassroomId))
-                ->orderBy('nama_lengkap')
+                ->distinct()
+                ->orderByRaw('LOWER(nama_lengkap) ASC')
                 ->paginate(20)
                 ->withQueryString();
 
@@ -146,11 +147,12 @@ class ReportSubmissionController extends Controller
 
         // 4. Ambil daftar siswa untuk keperluan form di panel atas
         if ($user->hasRole('superadmin')) {
-            $students = Student::orderBy('nama_lengkap')->get();
+            $students = Student::orderByRaw('LOWER(nama_lengkap) ASC')->get();
         } else {
             $students = $classIds ? Student::whereHas('classrooms', fn ($q) => $q->whereIn('classrooms.id', $classIds))
                 ->with('classrooms')
-                ->orderBy('nama_lengkap')
+                ->distinct()
+                ->orderByRaw('LOWER(nama_lengkap) ASC')
                 ->get() : collect();
         }
 
