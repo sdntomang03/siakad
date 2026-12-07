@@ -116,6 +116,7 @@ test('teachers can save bounded weighted report grades and export them', functio
         ->assertSee('Katrol Nilai Rapor')
         ->assertSee('Batas bawah nilai asli')
         ->assertSee('Batas atas nilai asli')
+        ->assertSee('bukan nilai tujuan')
         ->assertDontSee('Gradebook Detail');
 
     $this->actingAs($context['user'])
@@ -172,6 +173,88 @@ test('teachers can save bounded weighted report grades and export them', functio
         return $export->headings() === ['No', 'Nama Siswa', 'Nilai Asli Berbobot', 'Nilai Akhir Rapor', 'Predikat']
             && $grades->contains(fn ($grade) => $grade->student_id === $context['students'][0]->id
                 && (float) $grade->nilai_akhir === 80.58);
+    });
+});
+
+test('teachers can process all assigned subjects in one grade curve and export their names', function () {
+    $context = createAssessmentGradeCurveContext();
+    $secondSubject = Subject::create([
+        'school_id' => $context['school']->id,
+        'tingkat' => 5,
+        'nama_mapel' => 'Bahasa Indonesia',
+        'kkm' => 70,
+        'pengampu' => 'guru_kelas',
+    ]);
+
+    foreach ($context['types'] as $type) {
+        $assessment = Assessment::create([
+            'school_id' => $context['school']->id,
+            'academic_year_id' => $context['year']->id,
+            'classroom_id' => $context['classroom']->id,
+            'subject_id' => $secondSubject->id,
+            'employee_id' => $context['employee']->id,
+            'assessment_type_id' => $type->id,
+            'keterangan' => $type->nama.' Bahasa Indonesia',
+            'tanggal' => '2026-10-10',
+        ]);
+        $scores = $type->singkatan === 'SH' ? [40, 80, 60] : [70, 90, 100];
+
+        foreach ($context['students'] as $index => $student) {
+            AssessmentScore::create([
+                'assessment_id' => $assessment->id,
+                'student_id' => $student->id,
+                'score' => $scores[$index],
+            ]);
+        }
+    }
+
+    $filters = [
+        'classroom_id' => $context['classroom']->id,
+        'subject_id' => 'all',
+    ];
+
+    $this->actingAs($context['user'])
+        ->get(route('assessments.gradeCurve', $filters))
+        ->assertOk()
+        ->assertSee('Semua mata pelajaran')
+        ->assertSee('Bahasa Indonesia')
+        ->assertSee('setiap mata pelajaran');
+
+    $this->actingAs($context['user'])
+        ->post(route('assessments.gradeCurve.apply'), $filters + [
+            'nilai_batas_bawah' => 60,
+            'nilai_batas_atas' => 90,
+            'target_bawah' => 75,
+            'target_atas' => 100,
+        ])
+        ->assertRedirect(route('assessments.gradeCurve', $filters))
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseCount('grade_curve_rules', 2);
+    $this->assertDatabaseCount('subject_final_grades', 6);
+
+    $grade = SubjectFinalGrade::where('student_id', $context['students'][0]->id)
+        ->where('subject_id', $secondSubject->id)
+        ->firstOrFail();
+    expect((float) $grade->nilai_asli)->toBe(50.0)
+        ->and((float) $grade->nilai_akhir)->toBe(75.0);
+
+    Excel::fake();
+
+    $this->actingAs($context['user'])
+        ->get(route('assessments.gradeCurve', $filters + ['export' => 'final_grades']))
+        ->assertOk();
+
+    Excel::assertDownloaded('nilai_rapor_semua_mapel_kelas_'.$context['classroom']->id.'.xlsx', function ($export) use ($secondSubject) {
+        return $export->headings() === [
+            'No',
+            'Nama Siswa',
+            'Mata Pelajaran',
+            'Nilai Asli Berbobot',
+            'Nilai Akhir Rapor',
+            'Predikat',
+        ] && $export->collection()->contains(fn ($grade) => $grade->subject_id === $secondSubject->id
+            && $grade->subject->nama_mapel === 'Bahasa Indonesia');
     });
 });
 

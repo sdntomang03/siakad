@@ -471,7 +471,9 @@ class AssessmentController extends Controller
                 Rule::exists('classrooms', 'id')->where('school_id', $schoolId),
             ],
             'subject_id' => $isGradeCurveSubmission
-                ? ['required', 'integer', Rule::exists('subjects', 'id')->where('school_id', $schoolId)]
+                ? ($request->input('subject_id') === 'all'
+                    ? ['required', Rule::in(['all'])]
+                    : ['required', 'integer', Rule::exists('subjects', 'id')->where('school_id', $schoolId)])
                 : ($request->input('subject_id') === 'all'
                     ? ['nullable', Rule::in(['all'])]
                     : ['nullable', 'integer', Rule::exists('subjects', 'id')->where('school_id', $schoolId)]),
@@ -545,14 +547,15 @@ class AssessmentController extends Controller
             $classesData[$kelasId]['subjects'][] = ['id' => $mk->subject->id, 'nama' => $mk->subject->nama_mapel];
         }
 
+        $allowedSubjectIds = collect();
         if (($isGradeCurveSubmission || $isGradeCurvePage) && $request->filled('classroom_id')) {
-            $allowedSubjects = collect($classesData[$request->classroom_id]['subjects'] ?? [])
+            abort_unless(array_key_exists((string) $request->classroom_id, $classesData), 403);
+            $allowedSubjectIds = collect($classesData[$request->classroom_id]['subjects'] ?? [])
                 ->pluck('id')
                 ->map(fn ($id) => (int) $id);
 
-            abort_unless(array_key_exists((string) $request->classroom_id, $classesData), 403);
-            if ($request->filled('subject_id')) {
-                abort_unless($allowedSubjects->contains((int) $request->subject_id), 403);
+            if ($request->filled('subject_id') && $request->subject_id !== 'all') {
+                abort_unless($allowedSubjectIds->contains((int) $request->subject_id), 403);
             }
         }
 
@@ -584,6 +587,10 @@ class AssessmentController extends Controller
             // Membatasi kueri jika dropdown Mapel tidak diset "Semua Mata Pelajaran"
             if ($request->filled('subject_id') && $request->subject_id !== 'all') {
                 $queryAss->where('subject_id', $request->subject_id);
+            }
+
+            if ($isGradeCurvePage) {
+                $queryAss->whereIn('subject_id', $allowedSubjectIds);
             }
 
             if ($request->filled('assessment_type_id')) {
@@ -685,31 +692,65 @@ class AssessmentController extends Controller
         }
 
         if ($isGradeCurveSubmission) {
-            $rawScores = [];
-            foreach ($students as $student) {
-                $rawScore = $subjectAverages[$student->id][$request->subject_id] ?? null;
-                if ($rawScore !== null) {
-                    $rawScores[$student->id] = $rawScore;
+            if ($request->subject_id === 'all') {
+                $rawScoresBySubject = [];
+                foreach ($allowedSubjectIds as $subjectId) {
+                    $rawScores = [];
+                    foreach ($students as $student) {
+                        $rawScore = $subjectAverages[$student->id][$subjectId] ?? null;
+                        if ($rawScore !== null) {
+                            $rawScores[$student->id] = $rawScore;
+                        }
+                    }
+
+                    if ($rawScores !== []) {
+                        $rawScoresBySubject[$subjectId] = $rawScores;
+                    }
                 }
-            }
 
-            if ($rawScores === []) {
-                throw ValidationException::withMessages([
-                    'nilai_batas_bawah' => 'Belum ada nilai dari jenis penilaian yang dapat dikatrol untuk mata pelajaran ini.',
-                ]);
-            }
+                if ($rawScoresBySubject === []) {
+                    throw ValidationException::withMessages([
+                        'nilai_batas_bawah' => 'Belum ada nilai penilaian yang dapat dikatrol untuk mata pelajaran di kelas ini.',
+                    ]);
+                }
 
-            $finalGradeService->applyAssessmentTypeGradeCurve(
-                (int) $schoolId,
-                (int) $activeYearId,
-                (int) $request->classroom_id,
-                (int) $request->subject_id,
-                $rawScores,
-                (float) $request->nilai_batas_bawah,
-                (float) $request->nilai_batas_atas,
-                (float) $request->target_bawah,
-                (float) $request->target_atas
-            );
+                $finalGradeService->applyAssessmentTypeGradeCurves(
+                    (int) $schoolId,
+                    (int) $activeYearId,
+                    (int) $request->classroom_id,
+                    $rawScoresBySubject,
+                    (float) $request->nilai_batas_bawah,
+                    (float) $request->nilai_batas_atas,
+                    (float) $request->target_bawah,
+                    (float) $request->target_atas
+                );
+            } else {
+                $rawScores = [];
+                foreach ($students as $student) {
+                    $rawScore = $subjectAverages[$student->id][$request->subject_id] ?? null;
+                    if ($rawScore !== null) {
+                        $rawScores[$student->id] = $rawScore;
+                    }
+                }
+
+                if ($rawScores === []) {
+                    throw ValidationException::withMessages([
+                        'nilai_batas_bawah' => 'Belum ada nilai dari jenis penilaian yang dapat dikatrol untuk mata pelajaran ini.',
+                    ]);
+                }
+
+                $finalGradeService->applyAssessmentTypeGradeCurve(
+                    (int) $schoolId,
+                    (int) $activeYearId,
+                    (int) $request->classroom_id,
+                    (int) $request->subject_id,
+                    $rawScores,
+                    (float) $request->nilai_batas_bawah,
+                    (float) $request->nilai_batas_atas,
+                    (float) $request->target_bawah,
+                    (float) $request->target_atas
+                );
+            }
 
             return redirect()->route($isGradeCurvePage ? 'assessments.gradeCurve' : 'assessments.recapByType', [
                 'classroom_id' => $request->classroom_id,
@@ -721,6 +762,8 @@ class AssessmentController extends Controller
         $gradeCurveRule = null;
         $finalGrades = collect();
         $selectedSubjectRawScores = collect();
+        $subjectScoreRanges = collect();
+        $isAllSubjects = $request->input('subject_id') === 'all';
 
         if ($request->filled('classroom_id') && $request->filled('subject_id') && $request->subject_id !== 'all') {
             $selectedSubject = Subject::where('school_id', $schoolId)->find($request->subject_id);
@@ -729,7 +772,7 @@ class AssessmentController extends Controller
                 ->where('classroom_id', $request->classroom_id)
                 ->where('subject_id', $request->subject_id)
                 ->first();
-            $finalGrades = SubjectFinalGrade::with('student:id,nama_lengkap')
+            $finalGrades = SubjectFinalGrade::with(['student:id,nama_lengkap', 'subject:id,nama_mapel'])
                 ->where('school_id', $schoolId)
                 ->where('academic_year_id', $activeYearId)
                 ->where('classroom_id', $request->classroom_id)
@@ -742,12 +785,41 @@ class AssessmentController extends Controller
                 ->values();
         }
 
+        if ($isGradeCurvePage && $request->filled('classroom_id') && $isAllSubjects) {
+            $subjectScoreRanges = $subjects
+                ->whereIn('id', $allowedSubjectIds)
+                ->map(function ($subject) use ($students, $subjectAverages) {
+                    $scores = $students
+                        ->map(fn ($student) => $subjectAverages[$student->id][$subject->id] ?? null)
+                        ->filter(fn ($score) => $score !== null)
+                        ->values();
+
+                    return [
+                        'subject' => $subject,
+                        'scores' => $scores,
+                        'min' => $scores->min(),
+                        'max' => $scores->max(),
+                    ];
+                })
+                ->filter(fn ($range) => $range['scores']->isNotEmpty())
+                ->values();
+
+            $finalGrades = SubjectFinalGrade::with(['student:id,nama_lengkap', 'subject:id,nama_mapel'])
+                ->where('school_id', $schoolId)
+                ->where('academic_year_id', $activeYearId)
+                ->where('classroom_id', $request->classroom_id)
+                ->whereIn('subject_id', $allowedSubjectIds)
+                ->orderBy('subject_id')
+                ->orderBy('student_id')
+                ->get();
+        }
+
         if ($request->input('export') === 'final_grades') {
             abort_if($finalGrades->isEmpty(), 404);
 
             return Excel::download(
-                new FinalGradeRecapExport($finalGrades),
-                'nilai_rapor_kelas_'.$request->input('classroom_id').'.xlsx'
+                new FinalGradeRecapExport($finalGrades, $isAllSubjects),
+                'nilai_rapor_'.($isAllSubjects ? 'semua_mapel_' : '').'kelas_'.$request->input('classroom_id').'.xlsx'
             );
         }
 
@@ -780,7 +852,9 @@ class AssessmentController extends Controller
             'selectedSubject',
             'gradeCurveRule',
             'finalGrades',
-            'selectedSubjectRawScores'
+            'selectedSubjectRawScores',
+            'subjectScoreRanges',
+            'isAllSubjects'
         );
 
         if ($isGradeCurvePage) {

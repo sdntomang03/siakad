@@ -203,6 +203,46 @@ class FinalGradeService
         });
     }
 
+    public function applyAssessmentTypeGradeCurves(
+        int $schoolId,
+        int $academicYearId,
+        int $classroomId,
+        array $rawScoresBySubject,
+        float $sourceMin,
+        float $sourceMax,
+        float $targetMin,
+        float $targetMax
+    ): void {
+        if ($rawScoresBySubject === []) {
+            throw new Exception('Belum ada nilai berbobot untuk disimpan sebagai nilai rapor.');
+        }
+
+        DB::transaction(function () use (
+            $schoolId,
+            $academicYearId,
+            $classroomId,
+            $rawScoresBySubject,
+            $sourceMin,
+            $sourceMax,
+            $targetMin,
+            $targetMax
+        ) {
+            foreach ($rawScoresBySubject as $subjectId => $rawScores) {
+                $this->applyAssessmentTypeGradeCurve(
+                    $schoolId,
+                    $academicYearId,
+                    $classroomId,
+                    (int) $subjectId,
+                    $rawScores,
+                    $sourceMin,
+                    $sourceMax,
+                    $targetMin,
+                    $targetMax
+                );
+            }
+        });
+    }
+
     /**
      * Helper penghitung predikat
      */

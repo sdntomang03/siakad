@@ -26,7 +26,7 @@
             x-data="{
                 classesData: @js($classesData),
                 selectedClassId: @js((string) request('classroom_id', '')),
-                selectedSubjectId: @js(request('subject_id') === 'all' ? '' : (string) request('subject_id', '')),
+                selectedSubjectId: @js((string) request('subject_id', '')),
                 availableSubjects: [],
                 init() {
                     this.updateSubjects(false);
@@ -40,7 +40,7 @@
             <div class="mb-5">
                 <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100">Pilih kelas dan mata pelajaran</h3>
                 <p class="mt-1 text-sm text-slate-700 dark:text-slate-300">
-                    Pengaturan berlaku untuk satu kelas dan mata pelajaran pada tahun ajaran aktif.
+                    Pilih satu mata pelajaran, atau proses semua mata pelajaran dalam kelas sekaligus.
                 </p>
             </div>
 
@@ -62,6 +62,7 @@
                     <select id="grade_curve_subject_id" name="subject_id" required x-model="selectedSubjectId" :disabled="!selectedClassId"
                         class="min-h-11 w-full rounded-md border-slate-500 bg-white text-sm text-slate-900 focus:border-brand-600 focus:ring-brand-600 dark:bg-slate-900 dark:text-white">
                         <option value="">Pilih mata pelajaran</option>
+                        <option value="all">Semua mata pelajaran</option>
                         <template x-for="subject in availableSubjects" :key="subject.id">
                             <option :value="subject.id" x-text="subject.nama"></option>
                         </template>
@@ -84,20 +85,58 @@
         <section class="rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800 sm:p-6">
             <div class="mb-5">
                 <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                    @if($isAllSubjects)
+                    Katrol semua mata pelajaran
+                    @else
                     Nilai akhir {{ $selectedSubject?->nama_mapel }}
+                    @endif
                 </h3>
                 <p class="mt-1 max-w-3xl text-sm text-slate-700 dark:text-slate-300">
-                    Nilai asli memakai rata-rata berbobot semua jenis penilaian. Batas nilai yang ditetapkan menjaga hasil tetap konsisten tanpa mengikuti nilai ekstrem kelas.
+                    Nilai asli memakai rata-rata berbobot semua jenis penilaian. Batas bawah dan atas adalah batas untuk nilai asli, bukan nilai tujuan. Nilai di bawah atau di atas rentang diperlakukan sama dengan batas terdekat, lalu dipetakan linier ke rentang nilai rapor.
                 </p>
+                <p class="mt-2 max-w-3xl text-sm text-slate-700 dark:text-slate-300">
+                    Contoh: dengan batas 60 sampai 90, nilai asli 50 dihitung seperti 60 dan nilai 95 dihitung seperti 90.
+                </p>
+                @if($isAllSubjects)
+                <p class="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200">
+                    Batas nilai dan rentang tujuan yang diisi akan digunakan untuk setiap mata pelajaran. Nilai tiap mata pelajaran dihitung terpisah, dan mata pelajaran tanpa nilai tidak diproses.
+                </p>
+                @endif
             </div>
 
-            @if($selectedSubjectRawScores->isEmpty())
+            @if($isAllSubjects ? $subjectScoreRanges->isEmpty() : $selectedSubjectRawScores->isEmpty())
             <p class="mb-5 rounded-md border border-amber-700 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-400 dark:bg-amber-950 dark:text-amber-100">
+                @if($isAllSubjects)
+                Belum ada nilai dari mata pelajaran yang dapat dikatrol. Simpan nilai penilaian terlebih dahulu.
+                @else
                 Belum ada nilai penilaian untuk mata pelajaran ini. Simpan nilai penilaian terlebih dahulu sebelum menerapkan katrol.
+                @endif
             </p>
             @else
             <div class="grid gap-6 xl:grid-cols-[minmax(17rem,0.8fr)_minmax(0,1.2fr)]">
                 <div class="space-y-5">
+                    @if($isAllSubjects)
+                    <div class="overflow-x-auto rounded-md border border-slate-300 dark:border-slate-600">
+                        <table class="w-full min-w-[28rem] text-left text-sm">
+                            <thead class="bg-slate-100 text-slate-800 dark:bg-slate-900 dark:text-slate-200">
+                                <tr>
+                                    <th scope="col" class="px-3 py-3">Mata pelajaran</th>
+                                    <th scope="col" class="px-3 py-3 text-right">Nilai terendah</th>
+                                    <th scope="col" class="px-3 py-3 text-right">Nilai tertinggi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+                                @foreach($subjectScoreRanges as $range)
+                                <tr class="text-slate-800 dark:text-slate-200">
+                                    <td class="px-3 py-3 font-medium">{{ $range['subject']->nama_mapel }}</td>
+                                    <td class="px-3 py-3 text-right tabular-nums">{{ $range['min'] }}</td>
+                                    <td class="px-3 py-3 text-right tabular-nums">{{ $range['max'] }}</td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    @else
                     <div class="rounded-md border border-slate-300 bg-slate-50 p-4 dark:border-slate-500 dark:bg-slate-900">
                         <h4 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Rentang nilai asli saat ini</h4>
                         <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
@@ -111,6 +150,7 @@
                             </div>
                         </dl>
                     </div>
+                    @endif
 
                     <form action="{{ route('assessments.gradeCurve.apply') }}" method="POST" class="space-y-4"
                         x-data="{ submitting: false }" x-on:submit="submitting = true">
@@ -122,31 +162,31 @@
                             <div>
                                 <label for="nilai_batas_bawah" class="mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200">Batas bawah nilai asli</label>
                                 <input id="nilai_batas_bawah" name="nilai_batas_bawah" type="number" min="0" max="100" step="0.01"
-                                    value="{{ old('nilai_batas_bawah', $gradeCurveRule?->nilai_batas_bawah) }}" placeholder="Contoh: 60" required
+                                    value="{{ old('nilai_batas_bawah', $isAllSubjects ? '' : $gradeCurveRule?->nilai_batas_bawah) }}" placeholder="Contoh: 60" required
                                     class="min-h-11 w-full rounded-md border-slate-500 bg-white text-sm text-slate-900 focus:border-brand-600 focus:ring-brand-600 dark:bg-slate-900 dark:text-white">
                             </div>
                             <div>
                                 <label for="nilai_batas_atas" class="mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200">Batas atas nilai asli</label>
                                 <input id="nilai_batas_atas" name="nilai_batas_atas" type="number" min="0" max="100" step="0.01"
-                                    value="{{ old('nilai_batas_atas', $gradeCurveRule?->nilai_batas_atas) }}" placeholder="Contoh: 100" required
+                                    value="{{ old('nilai_batas_atas', $isAllSubjects ? '' : $gradeCurveRule?->nilai_batas_atas) }}" placeholder="Contoh: 100" required
                                     class="min-h-11 w-full rounded-md border-slate-500 bg-white text-sm text-slate-900 focus:border-brand-600 focus:ring-brand-600 dark:bg-slate-900 dark:text-white">
                             </div>
                             <div>
                                 <label for="target_bawah" class="mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200">Nilai rapor terendah</label>
                                 <input id="target_bawah" name="target_bawah" type="number" min="0" max="100" step="0.01"
-                                    value="{{ old('target_bawah', $gradeCurveRule?->target_bawah ?? $selectedSubject->kkm) }}" required
+                                    value="{{ old('target_bawah', $isAllSubjects ? '' : ($gradeCurveRule?->target_bawah ?? $selectedSubject->kkm)) }}" required
                                     class="min-h-11 w-full rounded-md border-slate-500 bg-white text-sm text-slate-900 focus:border-brand-600 focus:ring-brand-600 dark:bg-slate-900 dark:text-white">
                             </div>
                             <div>
                                 <label for="target_atas" class="mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200">Nilai rapor tertinggi</label>
                                 <input id="target_atas" name="target_atas" type="number" min="0" max="100" step="0.01"
-                                    value="{{ old('target_atas', $gradeCurveRule?->target_atas ?? 100) }}" required
+                                    value="{{ old('target_atas', $isAllSubjects ? '' : ($gradeCurveRule?->target_atas ?? 100)) }}" required
                                     class="min-h-11 w-full rounded-md border-slate-500 bg-white text-sm text-slate-900 focus:border-brand-600 focus:ring-brand-600 dark:bg-slate-900 dark:text-white">
                             </div>
                         </div>
 
                         <p class="text-sm text-slate-700 dark:text-slate-300">
-                            Nilai di luar batas asli dibatasi pada ujung rentang. Nilai di antaranya dipetakan secara linier ke rentang nilai rapor.
+                            Nilai di dalam batas asli diubah secara linier ke target nilai rapor. Nilai di luar batas berhenti pada target terendah atau tertinggi.
                         </p>
 
                         <button type="submit" x-bind:disabled="submitting"
@@ -161,7 +201,9 @@
                     <div class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <h4 class="font-semibold text-slate-900 dark:text-slate-100">Nilai yang tersimpan</h4>
-                            <p class="text-sm text-slate-700 dark:text-slate-300">{{ $finalGrades->count() }} siswa</p>
+                            <p class="text-sm text-slate-700 dark:text-slate-300">
+                                {{ $finalGrades->count() }} {{ $isAllSubjects ? 'baris nilai' : 'siswa' }}
+                            </p>
                         </div>
                         @if($finalGrades->isNotEmpty())
                         <a href="{{ route('assessments.gradeCurve', ['classroom_id' => request('classroom_id'), 'subject_id' => request('subject_id'), 'export' => 'final_grades']) }}"
@@ -178,6 +220,9 @@
                                 <tr>
                                     <th scope="col" class="px-3 py-3 text-center">No.</th>
                                     <th scope="col" class="px-3 py-3">Nama Siswa</th>
+                                    @if($isAllSubjects)
+                                    <th scope="col" class="px-3 py-3">Mata Pelajaran</th>
+                                    @endif
                                     <th scope="col" class="px-3 py-3 text-right">Nilai Asli</th>
                                     <th scope="col" class="px-3 py-3 text-right">Nilai Rapor</th>
                                     <th scope="col" class="px-3 py-3 text-center">Predikat</th>
@@ -188,6 +233,9 @@
                                 <tr class="text-slate-800 dark:text-slate-200">
                                     <td class="px-3 py-3 text-center">{{ $index + 1 }}</td>
                                     <td class="px-3 py-3 font-medium">{{ $grade->student->nama_lengkap ?? 'Siswa' }}</td>
+                                    @if($isAllSubjects)
+                                    <td class="px-3 py-3">{{ $grade->subject->nama_mapel }}</td>
+                                    @endif
                                     <td class="px-3 py-3 text-right tabular-nums">{{ $grade->nilai_asli }}</td>
                                     <td class="px-3 py-3 text-right font-semibold tabular-nums">{{ $grade->nilai_akhir }}</td>
                                     <td class="px-3 py-3 text-center">{{ $grade->predikat ?? '-' }}</td>

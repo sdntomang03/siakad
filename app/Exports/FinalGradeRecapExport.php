@@ -18,7 +18,7 @@ class FinalGradeRecapExport extends DefaultValueBinder implements FromCollection
 {
     private int $rowNumber = 0;
 
-    public function __construct(private Collection $grades) {}
+    public function __construct(private Collection $grades, private bool $includeSubject = false) {}
 
     public function collection(): Collection
     {
@@ -27,18 +27,27 @@ class FinalGradeRecapExport extends DefaultValueBinder implements FromCollection
 
     public function headings(): array
     {
-        return ['No', 'Nama Siswa', 'Nilai Asli Berbobot', 'Nilai Akhir Rapor', 'Predikat'];
+        $headings = ['No', 'Nama Siswa'];
+
+        if ($this->includeSubject) {
+            $headings[] = 'Mata Pelajaran';
+        }
+
+        return [...$headings, 'Nilai Asli Berbobot', 'Nilai Akhir Rapor', 'Predikat'];
     }
 
     public function map($grade): array
     {
-        return [
+        $row = [
             ++$this->rowNumber,
             $grade->student->nama_lengkap,
-            (float) $grade->nilai_asli,
-            (float) $grade->nilai_akhir,
-            $grade->predikat,
         ];
+
+        if ($this->includeSubject) {
+            $row[] = $grade->subject->nama_mapel;
+        }
+
+        return [...$row, (float) $grade->nilai_asli, (float) $grade->nilai_akhir, $grade->predikat];
     }
 
     public function bindValue(Cell $cell, $value): bool
