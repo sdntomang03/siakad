@@ -463,6 +463,7 @@ class AssessmentController extends Controller
         $employeeId = auth()->user()->employee->id ?? 0;
         $schoolId = auth()->user()->school_id;
         $isGradeCurveSubmission = $request->isMethod('post');
+        $isGradeCurvePage = $request->routeIs('assessments.gradeCurve', 'assessments.gradeCurve.apply');
         $request->validate([
             'classroom_id' => [
                 $isGradeCurveSubmission ? 'required' : 'nullable',
@@ -544,12 +545,15 @@ class AssessmentController extends Controller
             $classesData[$kelasId]['subjects'][] = ['id' => $mk->subject->id, 'nama' => $mk->subject->nama_mapel];
         }
 
-        if ($isGradeCurveSubmission) {
+        if (($isGradeCurveSubmission || $isGradeCurvePage) && $request->filled('classroom_id')) {
             $allowedSubjects = collect($classesData[$request->classroom_id]['subjects'] ?? [])
                 ->pluck('id')
                 ->map(fn ($id) => (int) $id);
 
-            abort_unless($allowedSubjects->contains((int) $request->subject_id), 403);
+            abort_unless(array_key_exists((string) $request->classroom_id, $classesData), 403);
+            if ($request->filled('subject_id')) {
+                abort_unless($allowedSubjects->contains((int) $request->subject_id), 403);
+            }
         }
 
         // 2. AMBIL DATA DAN HITUNG RATA-RATA & RANKING
@@ -707,7 +711,7 @@ class AssessmentController extends Controller
                 (float) $request->target_atas
             );
 
-            return redirect()->route('assessments.recapByType', [
+            return redirect()->route($isGradeCurvePage ? 'assessments.gradeCurve' : 'assessments.recapByType', [
                 'classroom_id' => $request->classroom_id,
                 'subject_id' => $request->subject_id,
             ])->with('success', 'Nilai akhir rapor berhasil dihitung dan disimpan.');
@@ -762,7 +766,7 @@ class AssessmentController extends Controller
             );
         }
 
-        return view('assessments.recap_types', compact(
+        $viewData = compact(
             'classesData',
             'students',
             'subjects',
@@ -777,6 +781,12 @@ class AssessmentController extends Controller
             'gradeCurveRule',
             'finalGrades',
             'selectedSubjectRawScores'
-        ));
+        );
+
+        if ($isGradeCurvePage) {
+            return view('assessments.grade_curve', $viewData);
+        }
+
+        return view('assessments.recap_types', $viewData);
     }
 }

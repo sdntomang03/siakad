@@ -99,20 +99,33 @@ test('teachers can save bounded weighted report grades and export them', functio
     ];
 
     $this->actingAs($context['user'])
-        ->get(route('assessments.recapByType', $filters))
+        ->get(route('assessments.gradeCurve'))
         ->assertOk()
-        ->assertSee('Nilai Akhir Rapor')
-        ->assertSee('Batas bawah nilai asli')
-        ->assertSee('Batas atas nilai asli');
+        ->assertSee('Pilih kelas dan mata pelajaran');
 
     $this->actingAs($context['user'])
-        ->post(route('assessments.recapByType.applyGradeCurve'), $filters + [
+        ->get(route('assessments.recapByType', $filters))
+        ->assertOk()
+        ->assertSee('Rata-Rata Berdasarkan Jenis')
+        ->assertDontSee('Batas bawah nilai asli')
+        ->assertSee(route('assessments.gradeCurve', $filters));
+
+    $this->actingAs($context['user'])
+        ->get(route('assessments.gradeCurve', $filters))
+        ->assertOk()
+        ->assertSee('Katrol Nilai Rapor')
+        ->assertSee('Batas bawah nilai asli')
+        ->assertSee('Batas atas nilai asli')
+        ->assertDontSee('Gradebook Detail');
+
+    $this->actingAs($context['user'])
+        ->post(route('assessments.gradeCurve.apply'), $filters + [
             'nilai_batas_bawah' => 60,
             'nilai_batas_atas' => 90,
             'target_bawah' => 75,
             'target_atas' => 100,
         ])
-        ->assertRedirect(route('assessments.recapByType', $filters))
+        ->assertRedirect(route('assessments.gradeCurve', $filters))
         ->assertSessionHas('success');
 
     $this->assertDatabaseHas('grade_curve_rules', [
@@ -150,7 +163,7 @@ test('teachers can save bounded weighted report grades and export them', functio
     Excel::fake();
 
     $this->actingAs($context['user'])
-        ->get(route('assessments.recapByType', $filters + ['export' => 'final_grades']))
+        ->get(route('assessments.gradeCurve', $filters + ['export' => 'final_grades']))
         ->assertOk();
 
     Excel::assertDownloaded('nilai_rapor_kelas_'.$context['classroom']->id.'.xlsx', function ($export) use ($context) {
@@ -170,21 +183,25 @@ test('grade curve rejects reversed bounds and non-teacher class access', functio
     ];
 
     $this->actingAs($context['user'])
-        ->from(route('assessments.recapByType', $filters))
-        ->post(route('assessments.recapByType.applyGradeCurve'), $filters + [
+        ->from(route('assessments.gradeCurve', $filters))
+        ->post(route('assessments.gradeCurve.apply'), $filters + [
             'nilai_batas_bawah' => 70,
             'nilai_batas_atas' => 60,
             'target_bawah' => 75,
             'target_atas' => 100,
         ])
-        ->assertRedirect(route('assessments.recapByType', $filters))
+        ->assertRedirect(route('assessments.gradeCurve', $filters))
         ->assertSessionHasErrors('nilai_batas_atas');
 
     $otherUser = User::factory()->create(['school_id' => $context['school']->id]);
     $otherUser->assignRole(Role::firstOrCreate(['name' => 'guru', 'guard_name' => 'web']));
 
     $this->actingAs($otherUser)
-        ->post(route('assessments.recapByType.applyGradeCurve'), $filters + [
+        ->get(route('assessments.gradeCurve', $filters))
+        ->assertForbidden();
+
+    $this->actingAs($otherUser)
+        ->post(route('assessments.gradeCurve.apply'), $filters + [
             'nilai_batas_bawah' => 60,
             'nilai_batas_atas' => 90,
             'target_bawah' => 75,

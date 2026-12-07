@@ -198,12 +198,12 @@
                     Daftar Siswa
                 </x-sidebar-link>
                 <x-sidebar-link :href="route('assessments.index')"
-                    :active="request()->routeIs('assessments.*') && !request()->routeIs('assessments.recapByType')"
+                    :active="request()->routeIs('assessments.*') && !request()->routeIs('assessments.recapByType', 'assessments.gradeCurve')"
                     icon="M9 5l7 7-7 7">
                     Penilaian
                 </x-sidebar-link>
-                <x-sidebar-link :href="route('assessments.recapByType')"
-                    :active="request()->routeIs('assessments.recapByType')"
+                <x-sidebar-link :href="route('assessments.gradeCurve')"
+                    :active="request()->routeIs('assessments.gradeCurve')"
                     icon="M3 3v18h18M8 16v-5m4 5V7m4 9v-8m4 8v-3">
                     Katrol Nilai Rapor
                 </x-sidebar-link>

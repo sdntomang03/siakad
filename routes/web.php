@@ -285,6 +285,8 @@ Route::middleware(['auth', 'role:guru'])->group(function () {
     Route::get('/assessments/recap-by-type', [AssessmentController::class, 'recapByType'])->name('assessments.recapByType');
     Route::post('/assessments/recap-by-type/grade-curve', [AssessmentController::class, 'recapByType'])
         ->name('assessments.recapByType.applyGradeCurve');
+    Route::get('/assessments/grade-curve', [AssessmentController::class, 'recapByType'])->name('assessments.gradeCurve');
+    Route::post('/assessments/grade-curve', [AssessmentController::class, 'recapByType'])->name('assessments.gradeCurve.apply');
     Route::get('remedials', [RemedialController::class, 'index'])->name('remedials.index');
     Route::get('remedials/create', [RemedialController::class, 'create'])->name('remedials.create');
     Route::post('remedials', [RemedialController::class, 'store'])->name('remedials.store');
