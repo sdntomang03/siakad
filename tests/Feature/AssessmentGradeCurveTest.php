@@ -14,6 +14,7 @@ use App\Models\SubjectFinalGrade;
 use App\Models\User;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Excel as ExcelWriter;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Spatie\Permission\Models\Role;
 
 function createAssessmentGradeCurveContext(): array
@@ -168,9 +169,10 @@ test('teachers can save bounded weighted report grades and export them', functio
         ->assertOk();
 
     Excel::assertDownloaded('nilai_rapor_kelas_'.$context['classroom']->id.'.xlsx', function ($export) use ($context) {
-        $grades = $export->collection();
+        $sheet = $export->sheets()[0];
+        $grades = $sheet->collection();
 
-        return $export->headings() === ['No', 'Nama Siswa', 'Nilai Asli Berbobot', 'Nilai Akhir Rapor', 'Predikat']
+        return $sheet->headings() === ['No', 'Nama Siswa', 'Nilai Asli Berbobot', 'Nilai Akhir Rapor', 'Predikat']
             && $grades->contains(fn ($grade) => $grade->student_id === $context['students'][0]->id
                 && (float) $grade->nilai_akhir === 80.58);
     });
@@ -239,6 +241,23 @@ test('teachers can process all assigned subjects in one grade curve and export t
     expect((float) $grade->nilai_asli)->toBe(50.0)
         ->and((float) $grade->nilai_akhir)->toBe(75.0);
 
+    $grades = SubjectFinalGrade::with(['student', 'subject'])->orderBy('subject_id')->orderBy('student_id')->get();
+    $temporaryFile = tempnam(sys_get_temp_dir(), 'grade-curve-export-');
+    file_put_contents($temporaryFile, Excel::raw(new FinalGradeRecapExport($grades, true), ExcelWriter::XLSX));
+    $workbook = null;
+
+    try {
+        $workbook = IOFactory::createReader('Xlsx')->load($temporaryFile);
+        expect($workbook->getSheetNames())->toBe(['Matematika', 'Bahasa Indonesia'])
+            ->and($workbook->getSheetByName('Matematika')->getCell('A1')->getValue())->toBe('No')
+            ->and($workbook->getSheetByName('Matematika')->getCell('B2')->getValue())->toBe('Ayu')
+            ->and($workbook->getSheetByName('Matematika')->getCell('D2')->getValue())->toBe(80.58)
+            ->and($workbook->getSheetByName('Bahasa Indonesia')->getCell('D2')->getValue())->toBe(75.0);
+    } finally {
+        $workbook?->disconnectWorksheets();
+        unlink($temporaryFile);
+    }
+
     Excel::fake();
 
     $this->actingAs($context['user'])
@@ -246,15 +265,12 @@ test('teachers can process all assigned subjects in one grade curve and export t
         ->assertOk();
 
     Excel::assertDownloaded('nilai_rapor_semua_mapel_kelas_'.$context['classroom']->id.'.xlsx', function ($export) use ($secondSubject) {
-        return $export->headings() === [
-            'No',
-            'Nama Siswa',
-            'Mata Pelajaran',
-            'Nilai Asli Berbobot',
-            'Nilai Akhir Rapor',
-            'Predikat',
-        ] && $export->collection()->contains(fn ($grade) => $grade->subject_id === $secondSubject->id
-            && $grade->subject->nama_mapel === 'Bahasa Indonesia');
+        $sheets = $export->sheets();
+
+        return count($sheets) === 2
+            && $sheets[0]->title() === 'Matematika'
+            && $sheets[1]->title() === 'Bahasa Indonesia'
+            && $sheets[1]->collection()->contains(fn ($grade) => $grade->subject_id === $secondSubject->id);
     });
 });
 
