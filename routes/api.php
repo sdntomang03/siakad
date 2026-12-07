@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AssessmentController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\AssessmentTypeController;
 use App\Http\Controllers\Api\BookLoanController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\TeacherNoteController;
@@ -74,6 +75,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Mengambil matriks/rekapitulasi nilai
     Route::get('/assessments/recap', [AssessmentController::class, 'recap']);
+
+    Route::get('/assessment-types', [AssessmentTypeController::class, 'index'])->name('api.assessment-types.index');
+    Route::post('/assessment-types', [AssessmentTypeController::class, 'store'])->name('api.assessment-types.store');
+    Route::get('/assessment-types/{assessmentType}', [AssessmentTypeController::class, 'show'])->name('api.assessment-types.show');
+    Route::put('/assessment-types/{assessmentType}', [AssessmentTypeController::class, 'update'])->name('api.assessment-types.update');
+    Route::patch('/assessment-types/{assessmentType}', [AssessmentTypeController::class, 'update'])->name('api.assessment-types.patch');
+    Route::delete('/assessment-types/{assessmentType}', [AssessmentTypeController::class, 'destroy'])->name('api.assessment-types.destroy');
 
     // Mengambil data kelas, daftar siswa, dan riwayat catatan terbaru
     Route::get('/teacher-notes', [TeacherNoteController::class, 'index']);
