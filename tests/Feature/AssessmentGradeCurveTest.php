@@ -170,15 +170,17 @@ test('teachers can save bounded weighted report grades and export them', functio
 
     Excel::assertDownloaded('nilai_rapor_kelas_'.$context['classroom']->id.'.xlsx', function ($export) use ($context) {
         $sheet = $export->sheets()[0];
-        $grades = $sheet->collection();
+        $rows = $sheet->array();
 
-        return $sheet->headings() === ['No', 'Nama Siswa', 'Nilai Asli Berbobot', 'Nilai Akhir Rapor', 'Predikat']
-            && $grades->contains(fn ($grade) => $grade->student_id === $context['students'][0]->id
-                && (float) $grade->nilai_akhir === 80.58);
+        return $rows[0] === ['No', 'Nama Siswa', 'Sumatif Akhir', 'Sumatif Harian', 'Nilai Asli Berbobot', 'Nilai Akhir Rapor', 'Predikat']
+            && $rows[1][2] === 80.0
+            && $rows[1][3] === 60.0
+            && $rows[1][4] === 66.7
+            && $rows[1][5] === 80.58;
     });
 });
 
-test('teachers can process all assigned subjects and export one class recap sheet', function () {
+test('teachers can process all assigned subjects and export a class recap with subject sheets', function () {
     $context = createAssessmentGradeCurveContext();
     $secondSubject = Subject::create([
         'school_id' => $context['school']->id,
@@ -241,25 +243,62 @@ test('teachers can process all assigned subjects and export one class recap shee
     expect((float) $grade->nilai_asli)->toBe(50.0)
         ->and((float) $grade->nilai_akhir)->toBe(75.0);
 
+    $typeIds = $context['types']->keyBy('singkatan');
+    $usedTypesPerSubject = [
+        $context['subject']->id => $context['types']->keyBy('id')->all(),
+        $secondSubject->id => $context['types']->keyBy('id')->all(),
+    ];
+    $averageScores = [
+        $context['students'][0]->id => [
+            $context['subject']->id => [$typeIds['SH']->id => 60, $typeIds['SA']->id => 80],
+            $secondSubject->id => [$typeIds['SH']->id => 40, $typeIds['SA']->id => 70],
+        ],
+        $context['students'][1]->id => [
+            $context['subject']->id => [$typeIds['SH']->id => 95, $typeIds['SA']->id => 90],
+            $secondSubject->id => [$typeIds['SH']->id => 80, $typeIds['SA']->id => 90],
+        ],
+        $context['students'][2]->id => [
+            $context['subject']->id => [$typeIds['SH']->id => 50, $typeIds['SA']->id => 50],
+            $secondSubject->id => [$typeIds['SH']->id => 60, $typeIds['SA']->id => 100],
+        ],
+    ];
+
     $grades = SubjectFinalGrade::with(['student', 'subject'])->orderBy('subject_id')->orderBy('student_id')->get();
     $temporaryFile = tempnam(sys_get_temp_dir(), 'grade-curve-export-');
-    file_put_contents($temporaryFile, Excel::raw(new FinalGradeRecapExport($grades, true), ExcelWriter::XLSX));
+    file_put_contents($temporaryFile, Excel::raw(
+        new FinalGradeRecapExport($grades, true, $usedTypesPerSubject, $averageScores),
+        ExcelWriter::XLSX
+    ));
     $workbook = null;
 
     try {
         $workbook = IOFactory::createReader('Xlsx')->load($temporaryFile);
-        $sheet = $workbook->getSheet(0);
+        $summarySheet = $workbook->getSheetByName('Rekap Semua Mapel');
+        $mathSheet = $workbook->getSheetByName('Matematika');
+        $languageSheet = $workbook->getSheetByName('Bahasa Indonesia');
 
-        expect($workbook->getSheetNames())->toBe(['Rekap Semua Mapel'])
-            ->and($sheet->getCell('A1')->getValue())->toBe('No')
-            ->and($sheet->getCell('B1')->getValue())->toBe('Nama Siswa')
-            ->and($sheet->getCell('C1')->getValue())->toBe('Matematika')
-            ->and($sheet->getCell('D1')->getValue())->toBe('Bahasa Indonesia')
-            ->and($sheet->getCell('E1')->getValue())->toBe('Rata-rata')
-            ->and($sheet->getCell('B2')->getValue())->toBe('Ayu')
-            ->and($sheet->getCell('C2')->getValue())->toBe(80.58)
-            ->and($sheet->getCell('D2')->getValue())->toBe(75)
-            ->and($sheet->getCell('E2')->getValue())->toBe(77.79);
+        expect($workbook->getSheetNames())->toBe(['Rekap Semua Mapel', 'Matematika', 'Bahasa Indonesia'])
+            ->and($summarySheet->getCell('A1')->getValue())->toBe('No')
+            ->and($summarySheet->getCell('B1')->getValue())->toBe('Nama Siswa')
+            ->and($summarySheet->getCell('C1')->getValue())->toBe('Matematika')
+            ->and($summarySheet->getCell('D1')->getValue())->toBe('Bahasa Indonesia')
+            ->and($summarySheet->getCell('E1')->getValue())->toBe('Rata-rata')
+            ->and($summarySheet->getCell('B2')->getValue())->toBe('Ayu')
+            ->and($summarySheet->getCell('C2')->getValue())->toBe(80.58)
+            ->and($summarySheet->getCell('D2')->getValue())->toBe(75)
+            ->and($summarySheet->getCell('E2')->getValue())->toBe(77.79)
+            ->and($mathSheet->getCell('C1')->getValue())->toBe('Sumatif Akhir')
+            ->and($mathSheet->getCell('D1')->getValue())->toBe('Sumatif Harian')
+            ->and($mathSheet->getCell('E1')->getValue())->toBe('Nilai Asli Berbobot')
+            ->and($mathSheet->getCell('F1')->getValue())->toBe('Nilai Akhir Rapor')
+            ->and($mathSheet->getCell('C2')->getValue())->toBe(80)
+            ->and($mathSheet->getCell('D2')->getValue())->toBe(60)
+            ->and($mathSheet->getCell('E2')->getValue())->toBe(66.7)
+            ->and($mathSheet->getCell('F2')->getValue())->toBe(80.58)
+            ->and($languageSheet->getCell('C2')->getValue())->toBe(70)
+            ->and($languageSheet->getCell('D2')->getValue())->toBe(40)
+            ->and($languageSheet->getCell('E2')->getValue())->toBe(50.0)
+            ->and($languageSheet->getCell('F2')->getValue())->toBe(75.0);
     } finally {
         $workbook?->disconnectWorksheets();
         unlink($temporaryFile);
@@ -274,9 +313,13 @@ test('teachers can process all assigned subjects and export one class recap shee
     Excel::assertDownloaded('nilai_rapor_semua_mapel_kelas_'.$context['classroom']->id.'.xlsx', function ($export) {
         $sheets = $export->sheets();
 
-        return count($sheets) === 1
+        return count($sheets) === 3
             && $sheets[0]->title() === 'Rekap Semua Mapel'
-            && $sheets[0]->array()[0] === ['No', 'Nama Siswa', 'Matematika', 'Bahasa Indonesia', 'Rata-rata'];
+            && $sheets[0]->array()[0] === ['No', 'Nama Siswa', 'Matematika', 'Bahasa Indonesia', 'Rata-rata']
+            && $sheets[1]->title() === 'Matematika'
+            && $sheets[1]->array()[0][2] === 'Sumatif Akhir'
+            && $sheets[2]->title() === 'Bahasa Indonesia'
+            && $sheets[2]->array()[0][2] === 'Sumatif Akhir';
     });
 });
 

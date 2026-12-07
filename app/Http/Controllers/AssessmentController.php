@@ -818,7 +818,7 @@ class AssessmentController extends Controller
             abort_if($finalGrades->isEmpty(), 404);
 
             return Excel::download(
-                new FinalGradeRecapExport($finalGrades, $isAllSubjects),
+                new FinalGradeRecapExport($finalGrades, $isAllSubjects, $usedTypesPerSubject, $averageScores),
                 'nilai_rapor_'.($isAllSubjects ? 'semua_mapel_' : '').'kelas_'.$request->input('classroom_id').'.xlsx'
             );
         }
