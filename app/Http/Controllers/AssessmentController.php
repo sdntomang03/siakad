@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\AssessmentDetailExport;
+use App\Exports\FinalGradeRecapExport;
 use App\Exports\AssessmentTypeRecapExport;
 use App\Models\AcademicYear;
 use App\Models\Assessment;
@@ -10,10 +11,14 @@ use App\Models\AssessmentScore;
 use App\Models\AssessmentType;
 use App\Models\Classroom;
 use App\Models\ClassroomSubject;
+use App\Models\GradeCurveRule;
 use App\Models\Student;
+use App\Models\SubjectFinalGrade;
 use App\Models\Subject;
+use App\Services\FinalGradeService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 
 class AssessmentController extends Controller
@@ -453,18 +458,57 @@ class AssessmentController extends Controller
     }
 
     // MENAMPILKAN MATRIKS RATA-RATA PER JENIS PENILAIAN
-    public function recapByType(Request $request)
+    public function recapByType(Request $request, FinalGradeService $finalGradeService)
     {
         $employeeId = auth()->user()->employee->id ?? 0;
         $schoolId = auth()->user()->school_id;
+        $isGradeCurveSubmission = $request->isMethod('post');
         $request->validate([
-            'classroom_id' => ['nullable', 'integer', Rule::exists('classrooms', 'id')->where('school_id', $schoolId)],
-            'subject_id' => $request->input('subject_id') === 'all'
-                ? ['nullable', Rule::in(['all'])]
-                : ['nullable', 'integer', Rule::exists('subjects', 'id')->where('school_id', $schoolId)],
+            'classroom_id' => [
+                $isGradeCurveSubmission ? 'required' : 'nullable',
+                'integer',
+                Rule::exists('classrooms', 'id')->where('school_id', $schoolId),
+            ],
+            'subject_id' => $isGradeCurveSubmission
+                ? ['required', 'integer', Rule::exists('subjects', 'id')->where('school_id', $schoolId)]
+                : ($request->input('subject_id') === 'all'
+                    ? ['nullable', Rule::in(['all'])]
+                    : ['nullable', 'integer', Rule::exists('subjects', 'id')->where('school_id', $schoolId)]),
             'assessment_type_id' => ['nullable', 'integer', Rule::exists('assessment_types', 'id')->where('school_id', $schoolId)],
-            'export' => ['nullable', Rule::in(['excel'])],
+            'export' => ['nullable', Rule::in(['excel', 'final_grades'])],
         ]);
+
+        if ($isGradeCurveSubmission) {
+            $request->validate([
+                'nilai_batas_bawah' => ['required', 'numeric', 'min:0', 'max:100'],
+                'nilai_batas_atas' => ['required', 'numeric', 'gt:nilai_batas_bawah', 'max:100'],
+                'target_bawah' => ['required', 'numeric', 'min:0', 'max:100'],
+                'target_atas' => ['required', 'numeric', 'gt:target_bawah', 'max:100'],
+            ], [
+                'nilai_batas_bawah.required' => 'Batas bawah nilai asli wajib diisi.',
+                'nilai_batas_bawah.numeric' => 'Batas bawah nilai asli harus berupa angka.',
+                'nilai_batas_bawah.min' => 'Batas bawah nilai asli tidak boleh kurang dari 0.',
+                'nilai_batas_bawah.max' => 'Batas bawah nilai asli tidak boleh lebih dari 100.',
+                'nilai_batas_atas.required' => 'Batas atas nilai asli wajib diisi.',
+                'nilai_batas_atas.numeric' => 'Batas atas nilai asli harus berupa angka.',
+                'nilai_batas_atas.gt' => 'Batas atas nilai asli harus lebih besar dari batas bawah.',
+                'nilai_batas_atas.max' => 'Batas atas nilai asli tidak boleh lebih dari 100.',
+                'target_bawah.required' => 'Nilai rapor terendah wajib diisi.',
+                'target_bawah.numeric' => 'Nilai rapor terendah harus berupa angka.',
+                'target_bawah.min' => 'Nilai rapor terendah tidak boleh kurang dari 0.',
+                'target_bawah.max' => 'Nilai rapor terendah tidak boleh lebih dari 100.',
+                'target_atas.required' => 'Nilai rapor tertinggi wajib diisi.',
+                'target_atas.numeric' => 'Nilai rapor tertinggi harus berupa angka.',
+                'target_atas.gt' => 'Nilai rapor tertinggi harus lebih besar dari nilai rapor terendah.',
+                'target_atas.max' => 'Nilai rapor tertinggi tidak boleh lebih dari 100.',
+            ]);
+
+            if ($request->filled('assessment_type_id')) {
+                throw ValidationException::withMessages([
+                    'assessment_type_id' => 'Katrol nilai harus menghitung semua jenis penilaian.',
+                ]);
+            }
+        }
 
         $activeYear = AcademicYear::where('school_id', $schoolId)
             ->where('is_active', true)
@@ -498,6 +542,14 @@ class AssessmentController extends Controller
                 $classesData[$kelasId] = ['nama_kelas' => $mk->classroom->tingkat.' - '.$mk->classroom->nama_kelas, 'subjects' => []];
             }
             $classesData[$kelasId]['subjects'][] = ['id' => $mk->subject->id, 'nama' => $mk->subject->nama_mapel];
+        }
+
+        if ($isGradeCurveSubmission) {
+            $allowedSubjects = collect($classesData[$request->classroom_id]['subjects'] ?? [])
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id);
+
+            abort_unless($allowedSubjects->contains((int) $request->subject_id), 403);
         }
 
         // 2. AMBIL DATA DAN HITUNG RATA-RATA & RANKING
@@ -593,10 +645,6 @@ class AssessmentController extends Controller
                     }
 
                     foreach ($subjectWeightedScores as $subjId => $weightedScore) {
-                        if (count($usedTypesPerSubject[$subjId] ?? []) < 2) {
-                            continue;
-                        }
-
                         $subjectAverages[$stuId][$subjId] = $subjectWeights[$subjId] > 0
                             ? round($weightedScore / $subjectWeights[$subjId], 1)
                             : null;
@@ -632,6 +680,73 @@ class AssessmentController extends Controller
             }
         }
 
+        if ($isGradeCurveSubmission) {
+            $rawScores = [];
+            foreach ($students as $student) {
+                $rawScore = $subjectAverages[$student->id][$request->subject_id] ?? null;
+                if ($rawScore !== null) {
+                    $rawScores[$student->id] = $rawScore;
+                }
+            }
+
+            if ($rawScores === []) {
+                throw ValidationException::withMessages([
+                    'nilai_batas_bawah' => 'Belum ada nilai dari jenis penilaian yang dapat dikatrol untuk mata pelajaran ini.',
+                ]);
+            }
+
+            $finalGradeService->applyAssessmentTypeGradeCurve(
+                (int) $schoolId,
+                (int) $activeYearId,
+                (int) $request->classroom_id,
+                (int) $request->subject_id,
+                $rawScores,
+                (float) $request->nilai_batas_bawah,
+                (float) $request->nilai_batas_atas,
+                (float) $request->target_bawah,
+                (float) $request->target_atas
+            );
+
+            return redirect()->route('assessments.recapByType', [
+                'classroom_id' => $request->classroom_id,
+                'subject_id' => $request->subject_id,
+            ])->with('success', 'Nilai akhir rapor berhasil dihitung dan disimpan.');
+        }
+
+        $selectedSubject = null;
+        $gradeCurveRule = null;
+        $finalGrades = collect();
+        $selectedSubjectRawScores = collect();
+
+        if ($request->filled('classroom_id') && $request->filled('subject_id') && $request->subject_id !== 'all') {
+            $selectedSubject = Subject::where('school_id', $schoolId)->find($request->subject_id);
+            $gradeCurveRule = GradeCurveRule::where('school_id', $schoolId)
+                ->where('academic_year_id', $activeYearId)
+                ->where('classroom_id', $request->classroom_id)
+                ->where('subject_id', $request->subject_id)
+                ->first();
+            $finalGrades = SubjectFinalGrade::with('student:id,nama_lengkap')
+                ->where('school_id', $schoolId)
+                ->where('academic_year_id', $activeYearId)
+                ->where('classroom_id', $request->classroom_id)
+                ->where('subject_id', $request->subject_id)
+                ->orderBy('student_id')
+                ->get();
+            $selectedSubjectRawScores = collect($students)
+                ->map(fn ($student) => $subjectAverages[$student->id][$request->subject_id] ?? null)
+                ->filter(fn ($score) => $score !== null)
+                ->values();
+        }
+
+        if ($request->input('export') === 'final_grades') {
+            abort_if($finalGrades->isEmpty(), 404);
+
+            return Excel::download(
+                new FinalGradeRecapExport($finalGrades),
+                'nilai_rapor_kelas_'.$request->input('classroom_id').'.xlsx'
+            );
+        }
+
         if ($request->input('export') === 'excel' && $request->filled(['classroom_id', 'subject_id'])) {
             return Excel::download(
                 new AssessmentTypeRecapExport(
@@ -656,7 +771,12 @@ class AssessmentController extends Controller
             'averageScores',
             'subjectAverages',
             'studentAverages',
-            'studentRanks'
+            'studentRanks',
+            'activeYear',
+            'selectedSubject',
+            'gradeCurveRule',
+            'finalGrades',
+            'selectedSubjectRawScores'
         ));
     }
 }

@@ -283,6 +283,8 @@ Route::middleware(['auth', 'role:guru'])->group(function () {
     // LETAKKAN INI DI ATAS route resources / rute yang memakai parameter {assessment}
     Route::get('assessments/recap', [AssessmentController::class, 'recap'])->name('assessments.recap');
     Route::get('/assessments/recap-by-type', [AssessmentController::class, 'recapByType'])->name('assessments.recapByType');
+    Route::post('/assessments/recap-by-type/grade-curve', [AssessmentController::class, 'recapByType'])
+        ->name('assessments.recapByType.applyGradeCurve');
     Route::get('remedials', [RemedialController::class, 'index'])->name('remedials.index');
     Route::get('remedials/create', [RemedialController::class, 'create'])->name('remedials.create');
     Route::post('remedials', [RemedialController::class, 'store'])->name('remedials.store');

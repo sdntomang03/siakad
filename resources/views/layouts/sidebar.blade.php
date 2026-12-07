@@ -197,9 +197,15 @@
                     icon="M16 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2m16 0v-2a4 4 0 00-3-3.87M12 7a4 4 0 11-8 0 4 4 0 018 0zm6-1a4 4 0 010 8">
                     Daftar Siswa
                 </x-sidebar-link>
-                <x-sidebar-link :href="route('assessments.index')" :active="request()->routeIs('assessments.*')"
+                <x-sidebar-link :href="route('assessments.index')"
+                    :active="request()->routeIs('assessments.*') && !request()->routeIs('assessments.recapByType')"
                     icon="M9 5l7 7-7 7">
                     Penilaian
+                </x-sidebar-link>
+                <x-sidebar-link :href="route('assessments.recapByType')"
+                    :active="request()->routeIs('assessments.recapByType')"
+                    icon="M3 3v18h18M8 16v-5m4 5V7m4 9v-8m4 8v-3">
+                    Katrol Nilai Rapor
                 </x-sidebar-link>
                 <x-sidebar-link :href="route('remedials.index')" :active="request()->routeIs('remedials.*')"
                     icon="M9 5l7 7-7 7">

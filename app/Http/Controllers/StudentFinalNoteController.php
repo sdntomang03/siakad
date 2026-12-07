@@ -13,6 +13,7 @@ use App\Models\JurnalPiket;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\StudentFinalNote;
+use App\Models\SubjectFinalGrade;
 use App\Models\TeacherNote;
 use Illuminate\Http\Request;
 
@@ -162,20 +163,35 @@ class StudentFinalNoteController extends Controller
         foreach ($testScores as $score) {
             $ass = $tesAssessments->where('id', $score->assessment_id)->first();
             if ($ass && $ass->subject) {
-                $mapel = $ass->subject->nama_mapel;
-                if (! isset($rekapNilaiTesMap[$mapel])) {
-                    $rekapNilaiTesMap[$mapel] = ['total' => 0, 'count' => 0];
+                $subjectId = $ass->subject_id;
+                if (! isset($rekapNilaiTesMap[$subjectId])) {
+                    $rekapNilaiTesMap[$subjectId] = [
+                        'nama_mapel' => $ass->subject->nama_mapel,
+                        'total' => 0,
+                        'count' => 0,
+                    ];
                 }
-                $rekapNilaiTesMap[$mapel]['total'] += $score->score;
-                $rekapNilaiTesMap[$mapel]['count']++;
+                $rekapNilaiTesMap[$subjectId]['total'] += $score->score;
+                $rekapNilaiTesMap[$subjectId]['count']++;
             }
         }
 
+        $savedFinalGrades = SubjectFinalGrade::where('school_id', $schoolId)
+            ->where('academic_year_id', $active_academic_year_id)
+            ->where('classroom_id', $classroom_id)
+            ->where('student_id', $student_id)
+            ->whereIn('subject_id', array_keys($rekapNilaiTesMap))
+            ->get()
+            ->keyBy('subject_id');
+
         $rekapNilai = collect();
-        foreach ($rekapNilaiTesMap as $mapel => $data) {
+        foreach ($rekapNilaiTesMap as $subjectId => $data) {
+            $savedGrade = $savedFinalGrades->get($subjectId);
             $rekapNilai->push((object) [
-                'nama_mapel' => $mapel,
-                'nilai_akhir' => round($data['total'] / $data['count'], 1),
+                'nama_mapel' => $data['nama_mapel'],
+                'nilai_akhir' => $savedGrade
+                    ? $savedGrade->nilai_akhir
+                    : round($data['total'] / $data['count'], 1),
             ]);
         }
 

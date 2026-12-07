@@ -7,10 +7,13 @@ use App\Models\Assessment;
 use App\Models\AssessmentCriteriaScore;
 use App\Models\AssessmentScore;
 use App\Models\Classroom;
+use App\Models\GradeCurveRule;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\SubjectFinalGrade;
 use Exception;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class FinalGradeService
 {
@@ -123,6 +126,81 @@ class FinalGradeService
                 'predikat' => $this->calculatePredicate($nilaiBaru),
             ]);
         }
+    }
+
+    public function applyAssessmentTypeGradeCurve(
+        int $schoolId,
+        int $academicYearId,
+        int $classroomId,
+        int $subjectId,
+        array $rawScores,
+        float $sourceMin,
+        float $sourceMax,
+        float $targetMin,
+        float $targetMax
+    ): GradeCurveRule {
+        if ($sourceMax <= $sourceMin || $targetMax <= $targetMin) {
+            throw new InvalidArgumentException('Batas atas harus lebih besar dari batas bawah.');
+        }
+
+        if ($rawScores === []) {
+            throw new Exception('Belum ada nilai berbobot untuk disimpan sebagai nilai rapor.');
+        }
+
+        return DB::transaction(function () use (
+            $schoolId,
+            $academicYearId,
+            $classroomId,
+            $subjectId,
+            $rawScores,
+            $sourceMin,
+            $sourceMax,
+            $targetMin,
+            $targetMax
+        ) {
+            $rule = GradeCurveRule::updateOrCreate(
+                [
+                    'academic_year_id' => $academicYearId,
+                    'classroom_id' => $classroomId,
+                    'subject_id' => $subjectId,
+                ],
+                [
+                    'school_id' => $schoolId,
+                    'nilai_batas_bawah' => $sourceMin,
+                    'nilai_batas_atas' => $sourceMax,
+                    'target_bawah' => $targetMin,
+                    'target_atas' => $targetMax,
+                ]
+            );
+
+            foreach ($rawScores as $studentId => $rawScore) {
+                if (! is_numeric($rawScore) || ! is_finite((float) $rawScore)) {
+                    continue;
+                }
+
+                $boundedScore = min(max((float) $rawScore, $sourceMin), $sourceMax);
+                $scaledScore = $targetMin
+                    + (($boundedScore - $sourceMin) / ($sourceMax - $sourceMin)) * ($targetMax - $targetMin);
+                $finalScore = round($scaledScore, 2);
+
+                SubjectFinalGrade::updateOrCreate(
+                    [
+                        'academic_year_id' => $academicYearId,
+                        'student_id' => $studentId,
+                        'subject_id' => $subjectId,
+                    ],
+                    [
+                        'school_id' => $schoolId,
+                        'classroom_id' => $classroomId,
+                        'nilai_asli' => round((float) $rawScore, 2),
+                        'nilai_akhir' => $finalScore,
+                        'predikat' => $this->calculatePredicate($finalScore),
+                    ]
+                );
+            }
+
+            return $rule;
+        });
     }
 
     /**

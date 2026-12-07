@@ -1,0 +1,197 @@
+<?php
+
+use App\Exports\FinalGradeRecapExport;
+use App\Models\AcademicYear;
+use App\Models\Assessment;
+use App\Models\AssessmentScore;
+use App\Models\AssessmentType;
+use App\Models\Classroom;
+use App\Models\Employee;
+use App\Models\School;
+use App\Models\Student;
+use App\Models\Subject;
+use App\Models\SubjectFinalGrade;
+use App\Models\User;
+use Maatwebsite\Excel\Facades\Excel;
+use Maatwebsite\Excel\Excel as ExcelWriter;
+use Spatie\Permission\Models\Role;
+
+function createAssessmentGradeCurveContext(): array
+{
+    $school = School::create(['nama_sekolah' => 'Sekolah Katrol']);
+    $user = User::factory()->create(['school_id' => $school->id]);
+    $user->assignRole(Role::firstOrCreate(['name' => 'guru', 'guard_name' => 'web']));
+    $employee = Employee::create([
+        'school_id' => $school->id,
+        'user_id' => $user->id,
+        'kategori_pegawai' => 'guru',
+        'nama_lengkap' => 'Guru Katrol',
+        'jenis_kelamin' => 'P',
+    ]);
+    $year = AcademicYear::create([
+        'school_id' => $school->id,
+        'tahun_ajaran' => '2026/2027',
+        'semester' => 'Ganjil',
+        'is_active' => true,
+    ]);
+    $classroom = Classroom::create([
+        'school_id' => $school->id,
+        'academic_year_id' => $year->id,
+        'homeroom_teacher_id' => $employee->id,
+        'tingkat' => '5',
+        'nama_kelas' => 'B',
+        'kapasitas' => 30,
+    ]);
+    $subject = Subject::create([
+        'school_id' => $school->id,
+        'tingkat' => 5,
+        'nama_mapel' => 'Matematika',
+        'kkm' => 75,
+        'pengampu' => 'guru_kelas',
+    ]);
+    $types = collect([
+        ['nama' => 'Sumatif Harian', 'singkatan' => 'SH', 'bobot' => 2],
+        ['nama' => 'Sumatif Akhir', 'singkatan' => 'SA', 'bobot' => 1],
+    ])->map(fn ($type) => AssessmentType::create([
+        'school_id' => $school->id,
+        ...$type,
+    ]));
+    $students = collect(['Ayu', 'Bima', 'Citra'])->map(fn ($name) => Student::create([
+        'school_id' => $school->id,
+        'nama_lengkap' => $name,
+        'jenis_kelamin' => 'P',
+    ]));
+    $classroom->students()->attach($students->pluck('id'));
+
+    foreach ($types as $type) {
+        $assessment = Assessment::create([
+            'school_id' => $school->id,
+            'academic_year_id' => $year->id,
+            'classroom_id' => $classroom->id,
+            'subject_id' => $subject->id,
+            'employee_id' => $employee->id,
+            'assessment_type_id' => $type->id,
+            'keterangan' => $type->nama,
+            'tanggal' => '2026-10-10',
+        ]);
+
+        $scores = $type->singkatan === 'SH'
+            ? [60, 95, 50]
+            : [80, 90, 50];
+
+        foreach ($students as $index => $student) {
+            AssessmentScore::create([
+                'assessment_id' => $assessment->id,
+                'student_id' => $student->id,
+                'score' => $scores[$index],
+            ]);
+        }
+    }
+
+    return compact('school', 'user', 'employee', 'year', 'classroom', 'subject', 'types', 'students');
+}
+
+test('teachers can save bounded weighted report grades and export them', function () {
+    $context = createAssessmentGradeCurveContext();
+    $filters = [
+        'classroom_id' => $context['classroom']->id,
+        'subject_id' => $context['subject']->id,
+    ];
+
+    $this->actingAs($context['user'])
+        ->get(route('assessments.recapByType', $filters))
+        ->assertOk()
+        ->assertSee('Nilai Akhir Rapor')
+        ->assertSee('Batas bawah nilai asli')
+        ->assertSee('Batas atas nilai asli');
+
+    $this->actingAs($context['user'])
+        ->post(route('assessments.recapByType.applyGradeCurve'), $filters + [
+            'nilai_batas_bawah' => 60,
+            'nilai_batas_atas' => 90,
+            'target_bawah' => 75,
+            'target_atas' => 100,
+        ])
+        ->assertRedirect(route('assessments.recapByType', $filters))
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseHas('grade_curve_rules', [
+        'school_id' => $context['school']->id,
+        'academic_year_id' => $context['year']->id,
+        'classroom_id' => $context['classroom']->id,
+        'subject_id' => $context['subject']->id,
+        'nilai_batas_bawah' => 60,
+        'nilai_batas_atas' => 90,
+        'target_bawah' => 75,
+        'target_atas' => 100,
+    ]);
+
+    $gradeBelowUpperBound = SubjectFinalGrade::where('student_id', $context['students'][0]->id)->firstOrFail();
+    $gradeAboveUpperBound = SubjectFinalGrade::where('student_id', $context['students'][1]->id)->firstOrFail();
+    $gradeBelowLowerBound = SubjectFinalGrade::where('student_id', $context['students'][2]->id)->firstOrFail();
+
+    expect((float) $gradeBelowUpperBound->nilai_asli)->toBe(66.7)
+        ->and((float) $gradeBelowUpperBound->nilai_akhir)->toBe(80.58)
+        ->and((float) $gradeAboveUpperBound->nilai_akhir)->toBe(100.0)
+        ->and((float) $gradeBelowLowerBound->nilai_akhir)->toBe(75.0);
+
+    $this->actingAs($context['user'])
+        ->get(route('catatan_akhir.edit', [
+            'student_id' => $context['students'][0]->id,
+            'classroom_id' => $context['classroom']->id,
+        ]))
+        ->assertOk()
+        ->assertSee('Matematika: 80.58');
+
+    $grades = SubjectFinalGrade::with('student')->get();
+    $workbook = Excel::raw(new FinalGradeRecapExport($grades), ExcelWriter::XLSX);
+    expect(substr($workbook, 0, 2))->toBe('PK');
+
+    Excel::fake();
+
+    $this->actingAs($context['user'])
+        ->get(route('assessments.recapByType', $filters + ['export' => 'final_grades']))
+        ->assertOk();
+
+    Excel::assertDownloaded('nilai_rapor_kelas_'.$context['classroom']->id.'.xlsx', function ($export) use ($context) {
+        $grades = $export->collection();
+
+        return $export->headings() === ['No', 'Nama Siswa', 'Nilai Asli Berbobot', 'Nilai Akhir Rapor', 'Predikat']
+            && $grades->contains(fn ($grade) => $grade->student_id === $context['students'][0]->id
+                && (float) $grade->nilai_akhir === 80.58);
+    });
+});
+
+test('grade curve rejects reversed bounds and non-teacher class access', function () {
+    $context = createAssessmentGradeCurveContext();
+    $filters = [
+        'classroom_id' => $context['classroom']->id,
+        'subject_id' => $context['subject']->id,
+    ];
+
+    $this->actingAs($context['user'])
+        ->from(route('assessments.recapByType', $filters))
+        ->post(route('assessments.recapByType.applyGradeCurve'), $filters + [
+            'nilai_batas_bawah' => 70,
+            'nilai_batas_atas' => 60,
+            'target_bawah' => 75,
+            'target_atas' => 100,
+        ])
+        ->assertRedirect(route('assessments.recapByType', $filters))
+        ->assertSessionHasErrors('nilai_batas_atas');
+
+    $otherUser = User::factory()->create(['school_id' => $context['school']->id]);
+    $otherUser->assignRole(Role::firstOrCreate(['name' => 'guru', 'guard_name' => 'web']));
+
+    $this->actingAs($otherUser)
+        ->post(route('assessments.recapByType.applyGradeCurve'), $filters + [
+            'nilai_batas_bawah' => 60,
+            'nilai_batas_atas' => 90,
+            'target_bawah' => 75,
+            'target_atas' => 100,
+        ])
+        ->assertForbidden();
+
+    $this->assertDatabaseCount('grade_curve_rules', 0);
+    $this->assertDatabaseCount('subject_final_grades', 0);
+});
