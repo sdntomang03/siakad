@@ -154,7 +154,7 @@
         @endhasanyrole
 
         @hasanyrole('superadmin|operator|guru|kepsek')
-        <div x-data="{ open: {{ request()->routeIs('attendances.*', 'assessments.*', 'remedials.*', 'teacher-notes.*', 'piket.*', 'jadwal.*') ? 'true' : 'false' }} }"
+        <div x-data="{ open: {{ request()->routeIs('attendances.*', 'assessments.*', 'assessment-types.*', 'remedials.*', 'teacher-notes.*', 'piket.*', 'jadwal.*') ? 'true' : 'false' }} }"
             class="space-y-1">
             <button @click="open = !open; if(!sidebarOpen) sidebarOpen = true"
                 type="button" aria-controls="nav-kbm" :aria-expanded="open.toString()"
@@ -182,6 +182,13 @@
                 <x-sidebar-link :href="route('announcements.index')" :active="request()->routeIs('announcements.*')"
                     icon="M9 5l7 7-7 7">
                     Pengumuman
+                </x-sidebar-link>
+                @endhasanyrole
+
+                @hasanyrole('superadmin|operator|kepsek')
+                <x-sidebar-link :href="route('assessment-types.index')" :active="request()->routeIs('assessment-types.*')"
+                    icon="M9 5l7 7-7 7">
+                    Jenis Penilaian
                 </x-sidebar-link>
                 @endhasanyrole
 

@@ -47,6 +47,7 @@
                             'announcements' => 'Pengumuman',
                             'assignments' => 'Tugas',
                             'assessments' => 'Penilaian',
+                            'assessment-types' => 'Jenis Penilaian',
                             'attendances' => 'Absensi',
                             'books' => 'Buku',
                             'book-loans' => 'Peminjaman Buku',

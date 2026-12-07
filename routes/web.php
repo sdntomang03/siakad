@@ -4,6 +4,7 @@ use App\Http\Controllers\AcademicYearController;
 use App\Http\Controllers\Admin\RoomController;
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\AssessmentController;
+use App\Http\Controllers\AssessmentTypeController;
 use App\Http\Controllers\AssetController;
 use App\Http\Controllers\AssignmentController;
 use App\Http\Controllers\AttendanceController;
@@ -193,6 +194,13 @@ Route::middleware(['auth', 'role:superadmin|operator'])->group(function () {
     Route::delete('/dashboard/kelulusan/kosongkan', [KelulusanController::class, 'deleteAll'])->name('kelulusan.delete-all');
     Route::post('kelulusan/{id}/update-status', [KelulusanController::class, 'updateStatusAjax'])->name('kelulusan.update_status');
     Route::resource('books', BookController::class)->except(['show']);
+});
+
+Route::middleware(['auth', 'role:superadmin|operator|kepsek'])->group(function () {
+    Route::get('/assessment-types', [AssessmentTypeController::class, 'index'])->name('assessment-types.index');
+    Route::post('/assessment-types', [AssessmentTypeController::class, 'store'])->name('assessment-types.store');
+    Route::patch('/assessment-types/{assessmentType}', [AssessmentTypeController::class, 'update'])->name('assessment-types.update');
+    Route::delete('/assessment-types/{assessmentType}', [AssessmentTypeController::class, 'destroy'])->name('assessment-types.destroy');
 });
 
 Route::middleware(['auth'])->get(
