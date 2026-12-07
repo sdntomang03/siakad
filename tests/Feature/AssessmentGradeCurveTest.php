@@ -146,7 +146,7 @@ test('teachers can automatically map weighted report grades into the selected re
     $gradeBelowLowerBound = SubjectFinalGrade::where('student_id', $context['students'][2]->id)->firstOrFail();
 
     expect((float) $gradeBelowUpperBound->nilai_asli)->toBe(66.7)
-        ->and((float) $gradeBelowUpperBound->nilai_akhir)->toBe(84.64)
+        ->and((float) $gradeBelowUpperBound->nilai_akhir)->toBe(85.0)
         ->and((float) $gradeAboveUpperBound->nilai_akhir)->toBe(100.0)
         ->and((float) $gradeBelowLowerBound->nilai_akhir)->toBe(75.0);
 
@@ -156,7 +156,7 @@ test('teachers can automatically map weighted report grades into the selected re
             'classroom_id' => $context['classroom']->id,
         ]))
         ->assertOk()
-        ->assertSee('Matematika: 84.64');
+        ->assertSee('Matematika: 85');
 
     $grades = SubjectFinalGrade::with('student')->get();
     $workbook = Excel::raw(new FinalGradeRecapExport($grades), ExcelWriter::XLSX);
@@ -176,7 +176,7 @@ test('teachers can automatically map weighted report grades into the selected re
             && $rows[1][2] === 80.0
             && $rows[1][3] === 60.0
             && $rows[1][4] === 66.7
-            && $rows[1][5] === 84.64;
+            && $rows[1][5] === 85;
     });
 });
 
@@ -322,14 +322,28 @@ test('teachers can process all assigned subjects and export a class recap with s
 
         expect($workbook->getSheetNames())->toBe(['Rekap Semua Mapel', 'Matematika', 'Bahasa Indonesia'])
             ->and($summarySheet->getCell('A1')->getValue())->toBe('No')
-            ->and($summarySheet->getCell('B1')->getValue())->toBe('Nama Siswa')
-            ->and($summarySheet->getCell('C1')->getValue())->toBe('Matematika')
-            ->and($summarySheet->getCell('D1')->getValue())->toBe('Bahasa Indonesia')
-            ->and($summarySheet->getCell('E1')->getValue())->toBe('Rata-rata')
-            ->and($summarySheet->getCell('B2')->getValue())->toBe('Ayu')
-            ->and($summarySheet->getCell('C2')->getValue())->toBe(84.64)
-            ->and($summarySheet->getCell('D2')->getValue())->toBe(75)
-            ->and($summarySheet->getCell('E2')->getValue())->toBe(79.82)
+            ->and($summarySheet->getCell('B1')->getValue())->toBe('Peringkat')
+            ->and($summarySheet->getCell('C1')->getValue())->toBe('Nama Siswa')
+            ->and($summarySheet->getCell('D1')->getValue())->toBe('Matematika')
+            ->and($summarySheet->getCell('E1')->getValue())->toBe('Bahasa Indonesia')
+            ->and($summarySheet->getCell('F1')->getValue())->toBe('Rata-rata')
+            ->and($summarySheet->getCell('B2')->getValue())->toBe(1)
+            ->and($summarySheet->getCell('C2')->getValue())->toBe('Bima')
+            ->and($summarySheet->getCell('D2')->getValue())->toBe(100)
+            ->and($summarySheet->getCell('E2')->getValue())->toBe(100)
+            ->and($summarySheet->getCell('F2')->getValue())->toBe(100)
+            ->and($summarySheet->getCell('B3')->getValue())->toBe(2)
+            ->and($summarySheet->getCell('C3')->getValue())->toBe('Citra')
+            ->and($summarySheet->getCell('F3')->getValue())->toBe(84)
+            ->and($summarySheet->getCell('B4')->getValue())->toBe(3)
+            ->and($summarySheet->getCell('C4')->getValue())->toBe('Ayu')
+            ->and($summarySheet->getCell('D4')->getValue())->toBe(85)
+            ->and($summarySheet->getCell('E4')->getValue())->toBe(75)
+            ->and($summarySheet->getCell('F4')->getValue())->toBe(80)
+            ->and($summarySheet->getFreezePane())->toBe('D2')
+            ->and($summarySheet->getAutoFilter()->getRange())->toBe('A1:F4')
+            ->and($summarySheet->getStyle('A1:F1')->getFill()->getStartColor()->getRGB())->toBe('173C32')
+            ->and($summarySheet->getStyle('D2')->getNumberFormat()->getFormatCode())->toBe('0')
             ->and($mathSheet->getCell('C1')->getValue())->toBe('Sumatif Akhir')
             ->and($mathSheet->getCell('D1')->getValue())->toBe('Sumatif Harian')
             ->and($mathSheet->getCell('E1')->getValue())->toBe('Nilai Asli Berbobot')
@@ -337,11 +351,12 @@ test('teachers can process all assigned subjects and export a class recap with s
             ->and($mathSheet->getCell('C2')->getValue())->toBe(80)
             ->and($mathSheet->getCell('D2')->getValue())->toBe(60)
             ->and($mathSheet->getCell('E2')->getValue())->toBe(66.7)
-            ->and($mathSheet->getCell('F2')->getValue())->toBe(84.64)
+            ->and($mathSheet->getCell('F2')->getValue())->toBe(85)
+            ->and($mathSheet->getStyle('F2')->getNumberFormat()->getFormatCode())->toBe('0')
             ->and($languageSheet->getCell('C2')->getValue())->toBe(70)
             ->and($languageSheet->getCell('D2')->getValue())->toBe(40)
             ->and($languageSheet->getCell('E2')->getValue())->toBe(50.0)
-            ->and($languageSheet->getCell('F2')->getValue())->toBe(75.0);
+            ->and($languageSheet->getCell('F2')->getValue())->toBe(75);
     } finally {
         $workbook?->disconnectWorksheets();
         unlink($temporaryFile);
@@ -358,7 +373,9 @@ test('teachers can process all assigned subjects and export a class recap with s
 
         return count($sheets) === 3
             && $sheets[0]->title() === 'Rekap Semua Mapel'
-            && $sheets[0]->array()[0] === ['No', 'Nama Siswa', 'Matematika', 'Bahasa Indonesia', 'Rata-rata']
+            && $sheets[0]->array()[0] === ['No', 'Peringkat', 'Nama Siswa', 'Matematika', 'Bahasa Indonesia', 'Rata-rata']
+            && $sheets[0]->array()[1][1] === 1
+            && $sheets[0]->array()[1][2] === 'Bima'
             && $sheets[1]->title() === 'Matematika'
             && $sheets[1]->array()[0][2] === 'Sumatif Akhir'
             && $sheets[2]->title() === 'Bahasa Indonesia'

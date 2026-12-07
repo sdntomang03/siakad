@@ -255,7 +255,7 @@
 
                                         <td
                                             class="px-6 py-3 text-center bg-brand-50/30 dark:bg-brand-900/10 font-black text-brand-600 dark:text-brand-400 text-base">
-                                            {{ $grade->nilai_akhir }}
+                                            {{ round($grade->nilai_akhir) }}
                                         </td>
 
                                         <td class="px-6 py-3 text-center">

@@ -87,8 +87,8 @@ class FinalGradeService
 
             // Jika nilai akhir masih 0 (baru pertama kali ditarik), samakan dengan nilai asli.
             if (! $grade->exists || $grade->nilai_akhir == 0) {
-                $grade->nilai_akhir = $nilaiAsli;
-                $grade->predikat = $this->calculatePredicate($nilaiAsli);
+                $grade->nilai_akhir = (int) round($nilaiAsli);
+                $grade->predikat = $this->calculatePredicate($grade->nilai_akhir);
             }
 
             $grade->save();
@@ -114,16 +114,16 @@ class FinalGradeService
         $nilaiMaxAsli = $nilaiAsliList->max();
 
         foreach ($grades as $grade) {
-            // Transformasi Linier: menghindari division by zero
             if ($nilaiMaxAsli == $nilaiMinAsli) {
-                $nilaiBaru = $targetMax;
+                $nilaiBaru = ($targetMin + $targetMax) / 2;
             } else {
                 $nilaiBaru = (($grade->nilai_asli - $nilaiMinAsli) / ($nilaiMaxAsli - $nilaiMinAsli)) * ($targetMax - $targetMin) + $targetMin;
             }
 
+            $nilaiAkhir = (int) round($nilaiBaru);
             $grade->update([
-                'nilai_akhir' => round($nilaiBaru, 2),
-                'predikat' => $this->calculatePredicate($nilaiBaru),
+                'nilai_akhir' => $nilaiAkhir,
+                'predikat' => $this->calculatePredicate($nilaiAkhir),
             ]);
         }
     }
@@ -185,7 +185,7 @@ class FinalGradeService
                 $scaledScore = $sourceMax == $sourceMin
                     ? ($targetMin + $targetMax) / 2
                     : $targetMin + (($rawScore - $sourceMin) / ($sourceMax - $sourceMin)) * ($targetMax - $targetMin);
-                $finalScore = round($scaledScore, 2);
+                $finalScore = (int) round($scaledScore);
 
                 SubjectFinalGrade::updateOrCreate(
                     [

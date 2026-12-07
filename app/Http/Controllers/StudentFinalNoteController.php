@@ -190,8 +190,8 @@ class StudentFinalNoteController extends Controller
             $rekapNilai->push((object) [
                 'nama_mapel' => $data['nama_mapel'],
                 'nilai_akhir' => $savedGrade
-                    ? $savedGrade->nilai_akhir
-                    : round($data['total'] / $data['count'], 1),
+                    ? (int) round($savedGrade->nilai_akhir)
+                    : (int) round($data['total'] / $data['count']),
             ]);
         }
 

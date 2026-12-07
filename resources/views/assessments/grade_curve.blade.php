@@ -222,7 +222,7 @@
                                     <td class="px-3 py-3">{{ $grade->subject->nama_mapel }}</td>
                                     @endif
                                     <td class="px-3 py-3 text-right tabular-nums">{{ $grade->nilai_asli }}</td>
-                                    <td class="px-3 py-3 text-right font-semibold tabular-nums">{{ $grade->nilai_akhir }}</td>
+                                    <td class="px-3 py-3 text-right font-semibold tabular-nums">{{ round($grade->nilai_akhir) }}</td>
                                     <td class="px-3 py-3 text-center">{{ $grade->predikat ?? '-' }}</td>
                                 </tr>
                                 @endforeach
