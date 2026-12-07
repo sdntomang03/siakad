@@ -178,7 +178,7 @@ test('teachers can save bounded weighted report grades and export them', functio
     });
 });
 
-test('teachers can process all assigned subjects in one grade curve and export their names', function () {
+test('teachers can process all assigned subjects and export one class recap sheet', function () {
     $context = createAssessmentGradeCurveContext();
     $secondSubject = Subject::create([
         'school_id' => $context['school']->id,
@@ -248,11 +248,18 @@ test('teachers can process all assigned subjects in one grade curve and export t
 
     try {
         $workbook = IOFactory::createReader('Xlsx')->load($temporaryFile);
-        expect($workbook->getSheetNames())->toBe(['Matematika', 'Bahasa Indonesia'])
-            ->and($workbook->getSheetByName('Matematika')->getCell('A1')->getValue())->toBe('No')
-            ->and($workbook->getSheetByName('Matematika')->getCell('B2')->getValue())->toBe('Ayu')
-            ->and($workbook->getSheetByName('Matematika')->getCell('D2')->getValue())->toBe(80.58)
-            ->and($workbook->getSheetByName('Bahasa Indonesia')->getCell('D2')->getValue())->toBe(75.0);
+        $sheet = $workbook->getSheet(0);
+
+        expect($workbook->getSheetNames())->toBe(['Rekap Semua Mapel'])
+            ->and($sheet->getCell('A1')->getValue())->toBe('No')
+            ->and($sheet->getCell('B1')->getValue())->toBe('Nama Siswa')
+            ->and($sheet->getCell('C1')->getValue())->toBe('Matematika')
+            ->and($sheet->getCell('D1')->getValue())->toBe('Bahasa Indonesia')
+            ->and($sheet->getCell('E1')->getValue())->toBe('Rata-rata')
+            ->and($sheet->getCell('B2')->getValue())->toBe('Ayu')
+            ->and($sheet->getCell('C2')->getValue())->toBe(80.58)
+            ->and($sheet->getCell('D2')->getValue())->toBe(75)
+            ->and($sheet->getCell('E2')->getValue())->toBe(77.79);
     } finally {
         $workbook?->disconnectWorksheets();
         unlink($temporaryFile);
@@ -264,13 +271,12 @@ test('teachers can process all assigned subjects in one grade curve and export t
         ->get(route('assessments.gradeCurve', $filters + ['export' => 'final_grades']))
         ->assertOk();
 
-    Excel::assertDownloaded('nilai_rapor_semua_mapel_kelas_'.$context['classroom']->id.'.xlsx', function ($export) use ($secondSubject) {
+    Excel::assertDownloaded('nilai_rapor_semua_mapel_kelas_'.$context['classroom']->id.'.xlsx', function ($export) {
         $sheets = $export->sheets();
 
-        return count($sheets) === 2
-            && $sheets[0]->title() === 'Matematika'
-            && $sheets[1]->title() === 'Bahasa Indonesia'
-            && $sheets[1]->collection()->contains(fn ($grade) => $grade->subject_id === $secondSubject->id);
+        return count($sheets) === 1
+            && $sheets[0]->title() === 'Rekap Semua Mapel'
+            && $sheets[0]->array()[0] === ['No', 'Nama Siswa', 'Matematika', 'Bahasa Indonesia', 'Rata-rata'];
     });
 });
 
