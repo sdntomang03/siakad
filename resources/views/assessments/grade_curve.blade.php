@@ -92,14 +92,11 @@
                     @endif
                 </h3>
                 <p class="mt-1 max-w-3xl text-sm text-slate-700 dark:text-slate-300">
-                    Nilai asli memakai rata-rata berbobot semua jenis penilaian. Batas bawah dan atas adalah batas untuk nilai asli, bukan nilai tujuan. Nilai di bawah atau di atas rentang diperlakukan sama dengan batas terdekat, lalu dipetakan linier ke rentang nilai rapor.
-                </p>
-                <p class="mt-2 max-w-3xl text-sm text-slate-700 dark:text-slate-300">
-                    Contoh: dengan batas 60 sampai 90, nilai asli 50 dihitung seperti 60 dan nilai 95 dihitung seperti 90.
+                    Nilai asli memakai rata-rata berbobot semua jenis penilaian. Sistem menentukan nilai asli terendah dan tertinggi secara otomatis untuk setiap mata pelajaran.
                 </p>
                 @if($isAllSubjects)
                 <p class="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200">
-                    Batas nilai dan rentang tujuan yang diisi akan digunakan untuk setiap mata pelajaran. Nilai tiap mata pelajaran dihitung terpisah, dan mata pelajaran tanpa nilai tidak diproses.
+                    Batas nilai rapor yang diisi digunakan untuk setiap mata pelajaran. Rentang nilai asli dihitung terpisah per mata pelajaran, dan mata pelajaran tanpa nilai tidak diproses.
                 </p>
                 @endif
             </div>
@@ -121,8 +118,8 @@
                             <thead class="bg-slate-100 text-slate-800 dark:bg-slate-900 dark:text-slate-200">
                                 <tr>
                                     <th scope="col" class="px-3 py-3">Mata pelajaran</th>
-                                    <th scope="col" class="px-3 py-3 text-right">Nilai terendah</th>
-                                    <th scope="col" class="px-3 py-3 text-right">Nilai tertinggi</th>
+                                    <th scope="col" class="px-3 py-3 text-right">Nilai asli terendah</th>
+                                    <th scope="col" class="px-3 py-3 text-right">Nilai asli tertinggi</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
@@ -138,7 +135,7 @@
                     </div>
                     @else
                     <div class="rounded-md border border-slate-300 bg-slate-50 p-4 dark:border-slate-500 dark:bg-slate-900">
-                        <h4 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Rentang nilai asli saat ini</h4>
+                        <h4 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Rentang nilai asli otomatis</h4>
                         <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
                             <div>
                                 <dt class="text-slate-700 dark:text-slate-300">Terendah</dt>
@@ -160,33 +157,21 @@
 
                         <div class="grid gap-4 sm:grid-cols-2">
                             <div>
-                                <label for="nilai_batas_bawah" class="mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200">Batas bawah nilai asli</label>
-                                <input id="nilai_batas_bawah" name="nilai_batas_bawah" type="number" min="0" max="100" step="0.01"
-                                    value="{{ old('nilai_batas_bawah', $isAllSubjects ? '' : $gradeCurveRule?->nilai_batas_bawah) }}" placeholder="Contoh: 60" required
-                                    class="min-h-11 w-full rounded-md border-slate-500 bg-white text-sm text-slate-900 focus:border-brand-600 focus:ring-brand-600 dark:bg-slate-900 dark:text-white">
-                            </div>
-                            <div>
-                                <label for="nilai_batas_atas" class="mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200">Batas atas nilai asli</label>
-                                <input id="nilai_batas_atas" name="nilai_batas_atas" type="number" min="0" max="100" step="0.01"
-                                    value="{{ old('nilai_batas_atas', $isAllSubjects ? '' : $gradeCurveRule?->nilai_batas_atas) }}" placeholder="Contoh: 100" required
-                                    class="min-h-11 w-full rounded-md border-slate-500 bg-white text-sm text-slate-900 focus:border-brand-600 focus:ring-brand-600 dark:bg-slate-900 dark:text-white">
-                            </div>
-                            <div>
-                                <label for="target_bawah" class="mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200">Nilai rapor terendah</label>
+                                <label for="target_bawah" class="mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200">Batas bawah nilai rapor</label>
                                 <input id="target_bawah" name="target_bawah" type="number" min="0" max="100" step="0.01"
-                                    value="{{ old('target_bawah', $isAllSubjects ? '' : ($gradeCurveRule?->target_bawah ?? $selectedSubject->kkm)) }}" required
+                                    value="{{ old('target_bawah', $isAllSubjects ? '' : ($gradeCurveRule?->target_bawah ?? $selectedSubject->kkm)) }}" placeholder="Contoh: 75" required
                                     class="min-h-11 w-full rounded-md border-slate-500 bg-white text-sm text-slate-900 focus:border-brand-600 focus:ring-brand-600 dark:bg-slate-900 dark:text-white">
                             </div>
                             <div>
-                                <label for="target_atas" class="mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200">Nilai rapor tertinggi</label>
+                                <label for="target_atas" class="mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200">Batas atas nilai rapor</label>
                                 <input id="target_atas" name="target_atas" type="number" min="0" max="100" step="0.01"
-                                    value="{{ old('target_atas', $isAllSubjects ? '' : ($gradeCurveRule?->target_atas ?? 100)) }}" required
+                                    value="{{ old('target_atas', $isAllSubjects ? '' : ($gradeCurveRule?->target_atas ?? 100)) }}" placeholder="Contoh: 100" required
                                     class="min-h-11 w-full rounded-md border-slate-500 bg-white text-sm text-slate-900 focus:border-brand-600 focus:ring-brand-600 dark:bg-slate-900 dark:text-white">
                             </div>
                         </div>
 
                         <p class="text-sm text-slate-700 dark:text-slate-300">
-                            Nilai di dalam batas asli diubah secara linier ke target nilai rapor. Nilai di luar batas berhenti pada target terendah atau tertinggi.
+                            Nilai asli terendah dipetakan ke batas bawah nilai rapor, nilai tertinggi ke batas atas, dan nilai di antaranya dipetakan secara linier. Jika semua nilai asli sama, sistem memakai titik tengah rentang rapor.
                         </p>
 
                         <button type="submit" x-bind:disabled="submitting"

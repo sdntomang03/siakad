@@ -92,7 +92,7 @@ function createAssessmentGradeCurveContext(): array
     return compact('school', 'user', 'employee', 'year', 'classroom', 'subject', 'types', 'students');
 }
 
-test('teachers can save bounded weighted report grades and export them', function () {
+test('teachers can automatically map weighted report grades into the selected report range', function () {
     $context = createAssessmentGradeCurveContext();
     $filters = [
         'classroom_id' => $context['classroom']->id,
@@ -115,15 +115,15 @@ test('teachers can save bounded weighted report grades and export them', functio
         ->get(route('assessments.gradeCurve', $filters))
         ->assertOk()
         ->assertSee('Katrol Nilai Rapor')
-        ->assertSee('Batas bawah nilai asli')
-        ->assertSee('Batas atas nilai asli')
-        ->assertSee('bukan nilai tujuan')
+        ->assertSee('Batas bawah nilai rapor')
+        ->assertSee('Batas atas nilai rapor')
+        ->assertSee('Rentang nilai asli otomatis')
+        ->assertDontSee('name="nilai_batas_bawah"', false)
+        ->assertDontSee('name="nilai_batas_atas"', false)
         ->assertDontSee('Gradebook Detail');
 
     $this->actingAs($context['user'])
         ->post(route('assessments.gradeCurve.apply'), $filters + [
-            'nilai_batas_bawah' => 60,
-            'nilai_batas_atas' => 90,
             'target_bawah' => 75,
             'target_atas' => 100,
         ])
@@ -135,8 +135,8 @@ test('teachers can save bounded weighted report grades and export them', functio
         'academic_year_id' => $context['year']->id,
         'classroom_id' => $context['classroom']->id,
         'subject_id' => $context['subject']->id,
-        'nilai_batas_bawah' => 60,
-        'nilai_batas_atas' => 90,
+        'nilai_batas_bawah' => 50,
+        'nilai_batas_atas' => 93.3,
         'target_bawah' => 75,
         'target_atas' => 100,
     ]);
@@ -146,7 +146,7 @@ test('teachers can save bounded weighted report grades and export them', functio
     $gradeBelowLowerBound = SubjectFinalGrade::where('student_id', $context['students'][2]->id)->firstOrFail();
 
     expect((float) $gradeBelowUpperBound->nilai_asli)->toBe(66.7)
-        ->and((float) $gradeBelowUpperBound->nilai_akhir)->toBe(80.58)
+        ->and((float) $gradeBelowUpperBound->nilai_akhir)->toBe(84.64)
         ->and((float) $gradeAboveUpperBound->nilai_akhir)->toBe(100.0)
         ->and((float) $gradeBelowLowerBound->nilai_akhir)->toBe(75.0);
 
@@ -156,7 +156,7 @@ test('teachers can save bounded weighted report grades and export them', functio
             'classroom_id' => $context['classroom']->id,
         ]))
         ->assertOk()
-        ->assertSee('Matematika: 80.58');
+        ->assertSee('Matematika: 84.64');
 
     $grades = SubjectFinalGrade::with('student')->get();
     $workbook = Excel::raw(new FinalGradeRecapExport($grades), ExcelWriter::XLSX);
@@ -176,8 +176,43 @@ test('teachers can save bounded weighted report grades and export them', functio
             && $rows[1][2] === 80.0
             && $rows[1][3] === 60.0
             && $rows[1][4] === 66.7
-            && $rows[1][5] === 80.58;
+            && $rows[1][5] === 84.64;
     });
+});
+
+test('equal source scores map to the midpoint of the report range', function () {
+    $context = createAssessmentGradeCurveContext();
+    $assessmentIds = Assessment::where('classroom_id', $context['classroom']->id)->pluck('id');
+    AssessmentScore::whereIn('assessment_id', $assessmentIds)->update(['score' => 80]);
+
+    $filters = [
+        'classroom_id' => $context['classroom']->id,
+        'subject_id' => $context['subject']->id,
+    ];
+
+    $this->actingAs($context['user'])
+        ->post(route('assessments.gradeCurve.apply'), $filters + [
+            'target_bawah' => 70,
+            'target_atas' => 90,
+        ])
+        ->assertRedirect(route('assessments.gradeCurve', $filters))
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseHas('grade_curve_rules', [
+        'subject_id' => $context['subject']->id,
+        'nilai_batas_bawah' => 80,
+        'nilai_batas_atas' => 80,
+        'target_bawah' => 70,
+        'target_atas' => 90,
+    ]);
+
+    $finalScores = SubjectFinalGrade::where('subject_id', $context['subject']->id)
+        ->pluck('nilai_akhir')
+        ->map(fn ($score) => (float) $score)
+        ->unique()
+        ->values();
+
+    expect($finalScores->all())->toBe([80.0]);
 });
 
 test('teachers can process all assigned subjects and export a class recap with subject sheets', function () {
@@ -226,8 +261,6 @@ test('teachers can process all assigned subjects and export a class recap with s
 
     $this->actingAs($context['user'])
         ->post(route('assessments.gradeCurve.apply'), $filters + [
-            'nilai_batas_bawah' => 60,
-            'nilai_batas_atas' => 90,
             'target_bawah' => 75,
             'target_atas' => 100,
         ])
@@ -236,6 +269,16 @@ test('teachers can process all assigned subjects and export a class recap with s
 
     $this->assertDatabaseCount('grade_curve_rules', 2);
     $this->assertDatabaseCount('subject_final_grades', 6);
+    $this->assertDatabaseHas('grade_curve_rules', [
+        'subject_id' => $context['subject']->id,
+        'nilai_batas_bawah' => 50,
+        'nilai_batas_atas' => 93.3,
+    ]);
+    $this->assertDatabaseHas('grade_curve_rules', [
+        'subject_id' => $secondSubject->id,
+        'nilai_batas_bawah' => 50,
+        'nilai_batas_atas' => 83.3,
+    ]);
 
     $grade = SubjectFinalGrade::where('student_id', $context['students'][0]->id)
         ->where('subject_id', $secondSubject->id)
@@ -284,9 +327,9 @@ test('teachers can process all assigned subjects and export a class recap with s
             ->and($summarySheet->getCell('D1')->getValue())->toBe('Bahasa Indonesia')
             ->and($summarySheet->getCell('E1')->getValue())->toBe('Rata-rata')
             ->and($summarySheet->getCell('B2')->getValue())->toBe('Ayu')
-            ->and($summarySheet->getCell('C2')->getValue())->toBe(80.58)
+            ->and($summarySheet->getCell('C2')->getValue())->toBe(84.64)
             ->and($summarySheet->getCell('D2')->getValue())->toBe(75)
-            ->and($summarySheet->getCell('E2')->getValue())->toBe(77.79)
+            ->and($summarySheet->getCell('E2')->getValue())->toBe(79.82)
             ->and($mathSheet->getCell('C1')->getValue())->toBe('Sumatif Akhir')
             ->and($mathSheet->getCell('D1')->getValue())->toBe('Sumatif Harian')
             ->and($mathSheet->getCell('E1')->getValue())->toBe('Nilai Asli Berbobot')
@@ -294,7 +337,7 @@ test('teachers can process all assigned subjects and export a class recap with s
             ->and($mathSheet->getCell('C2')->getValue())->toBe(80)
             ->and($mathSheet->getCell('D2')->getValue())->toBe(60)
             ->and($mathSheet->getCell('E2')->getValue())->toBe(66.7)
-            ->and($mathSheet->getCell('F2')->getValue())->toBe(80.58)
+            ->and($mathSheet->getCell('F2')->getValue())->toBe(84.64)
             ->and($languageSheet->getCell('C2')->getValue())->toBe(70)
             ->and($languageSheet->getCell('D2')->getValue())->toBe(40)
             ->and($languageSheet->getCell('E2')->getValue())->toBe(50.0)
@@ -333,13 +376,11 @@ test('grade curve rejects reversed bounds and non-teacher class access', functio
     $this->actingAs($context['user'])
         ->from(route('assessments.gradeCurve', $filters))
         ->post(route('assessments.gradeCurve.apply'), $filters + [
-            'nilai_batas_bawah' => 70,
-            'nilai_batas_atas' => 60,
-            'target_bawah' => 75,
-            'target_atas' => 100,
+            'target_bawah' => 80,
+            'target_atas' => 70,
         ])
         ->assertRedirect(route('assessments.gradeCurve', $filters))
-        ->assertSessionHasErrors('nilai_batas_atas');
+        ->assertSessionHasErrors('target_atas');
 
     $otherUser = User::factory()->create(['school_id' => $context['school']->id]);
     $otherUser->assignRole(Role::firstOrCreate(['name' => 'guru', 'guard_name' => 'web']));
@@ -350,8 +391,6 @@ test('grade curve rejects reversed bounds and non-teacher class access', functio
 
     $this->actingAs($otherUser)
         ->post(route('assessments.gradeCurve.apply'), $filters + [
-            'nilai_batas_bawah' => 60,
-            'nilai_batas_atas' => 90,
             'target_bawah' => 75,
             'target_atas' => 100,
         ])

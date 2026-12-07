@@ -134,25 +134,33 @@ class FinalGradeService
         int $classroomId,
         int $subjectId,
         array $rawScores,
-        float $sourceMin,
-        float $sourceMax,
         float $targetMin,
         float $targetMax
     ): GradeCurveRule {
-        if ($sourceMax <= $sourceMin || $targetMax <= $targetMin) {
-            throw new InvalidArgumentException('Batas atas harus lebih besar dari batas bawah.');
+        if ($targetMax <= $targetMin) {
+            throw new InvalidArgumentException('Batas atas nilai rapor harus lebih besar dari batas bawah.');
         }
 
-        if ($rawScores === []) {
+        $validRawScores = [];
+        foreach ($rawScores as $studentId => $rawScore) {
+            if (is_numeric($rawScore) && is_finite((float) $rawScore)) {
+                $validRawScores[$studentId] = (float) $rawScore;
+            }
+        }
+
+        if ($validRawScores === []) {
             throw new Exception('Belum ada nilai berbobot untuk disimpan sebagai nilai rapor.');
         }
+
+        $sourceMin = min($validRawScores);
+        $sourceMax = max($validRawScores);
 
         return DB::transaction(function () use (
             $schoolId,
             $academicYearId,
             $classroomId,
             $subjectId,
-            $rawScores,
+            $validRawScores,
             $sourceMin,
             $sourceMax,
             $targetMin,
@@ -173,14 +181,10 @@ class FinalGradeService
                 ]
             );
 
-            foreach ($rawScores as $studentId => $rawScore) {
-                if (! is_numeric($rawScore) || ! is_finite((float) $rawScore)) {
-                    continue;
-                }
-
-                $boundedScore = min(max((float) $rawScore, $sourceMin), $sourceMax);
-                $scaledScore = $targetMin
-                    + (($boundedScore - $sourceMin) / ($sourceMax - $sourceMin)) * ($targetMax - $targetMin);
+            foreach ($validRawScores as $studentId => $rawScore) {
+                $scaledScore = $sourceMax == $sourceMin
+                    ? ($targetMin + $targetMax) / 2
+                    : $targetMin + (($rawScore - $sourceMin) / ($sourceMax - $sourceMin)) * ($targetMax - $targetMin);
                 $finalScore = round($scaledScore, 2);
 
                 SubjectFinalGrade::updateOrCreate(
@@ -208,8 +212,6 @@ class FinalGradeService
         int $academicYearId,
         int $classroomId,
         array $rawScoresBySubject,
-        float $sourceMin,
-        float $sourceMax,
         float $targetMin,
         float $targetMax
     ): void {
@@ -222,8 +224,6 @@ class FinalGradeService
             $academicYearId,
             $classroomId,
             $rawScoresBySubject,
-            $sourceMin,
-            $sourceMax,
             $targetMin,
             $targetMax
         ) {
@@ -234,8 +234,6 @@ class FinalGradeService
                     $classroomId,
                     (int) $subjectId,
                     $rawScores,
-                    $sourceMin,
-                    $sourceMax,
                     $targetMin,
                     $targetMax
                 );

@@ -483,27 +483,17 @@ class AssessmentController extends Controller
 
         if ($isGradeCurveSubmission) {
             $request->validate([
-                'nilai_batas_bawah' => ['required', 'numeric', 'min:0', 'max:100'],
-                'nilai_batas_atas' => ['required', 'numeric', 'gt:nilai_batas_bawah', 'max:100'],
                 'target_bawah' => ['required', 'numeric', 'min:0', 'max:100'],
                 'target_atas' => ['required', 'numeric', 'gt:target_bawah', 'max:100'],
             ], [
-                'nilai_batas_bawah.required' => 'Batas bawah nilai asli wajib diisi.',
-                'nilai_batas_bawah.numeric' => 'Batas bawah nilai asli harus berupa angka.',
-                'nilai_batas_bawah.min' => 'Batas bawah nilai asli tidak boleh kurang dari 0.',
-                'nilai_batas_bawah.max' => 'Batas bawah nilai asli tidak boleh lebih dari 100.',
-                'nilai_batas_atas.required' => 'Batas atas nilai asli wajib diisi.',
-                'nilai_batas_atas.numeric' => 'Batas atas nilai asli harus berupa angka.',
-                'nilai_batas_atas.gt' => 'Batas atas nilai asli harus lebih besar dari batas bawah.',
-                'nilai_batas_atas.max' => 'Batas atas nilai asli tidak boleh lebih dari 100.',
-                'target_bawah.required' => 'Nilai rapor terendah wajib diisi.',
-                'target_bawah.numeric' => 'Nilai rapor terendah harus berupa angka.',
-                'target_bawah.min' => 'Nilai rapor terendah tidak boleh kurang dari 0.',
-                'target_bawah.max' => 'Nilai rapor terendah tidak boleh lebih dari 100.',
-                'target_atas.required' => 'Nilai rapor tertinggi wajib diisi.',
-                'target_atas.numeric' => 'Nilai rapor tertinggi harus berupa angka.',
-                'target_atas.gt' => 'Nilai rapor tertinggi harus lebih besar dari nilai rapor terendah.',
-                'target_atas.max' => 'Nilai rapor tertinggi tidak boleh lebih dari 100.',
+                'target_bawah.required' => 'Batas bawah nilai rapor wajib diisi.',
+                'target_bawah.numeric' => 'Batas bawah nilai rapor harus berupa angka.',
+                'target_bawah.min' => 'Batas bawah nilai rapor tidak boleh kurang dari 0.',
+                'target_bawah.max' => 'Batas bawah nilai rapor tidak boleh lebih dari 100.',
+                'target_atas.required' => 'Batas atas nilai rapor wajib diisi.',
+                'target_atas.numeric' => 'Batas atas nilai rapor harus berupa angka.',
+                'target_atas.gt' => 'Batas atas nilai rapor harus lebih besar dari batas bawah.',
+                'target_atas.max' => 'Batas atas nilai rapor tidak boleh lebih dari 100.',
             ]);
 
             if ($request->filled('assessment_type_id')) {
@@ -710,7 +700,7 @@ class AssessmentController extends Controller
 
                 if ($rawScoresBySubject === []) {
                     throw ValidationException::withMessages([
-                        'nilai_batas_bawah' => 'Belum ada nilai penilaian yang dapat dikatrol untuk mata pelajaran di kelas ini.',
+                        'target_bawah' => 'Belum ada nilai penilaian yang dapat dikatrol untuk mata pelajaran di kelas ini.',
                     ]);
                 }
 
@@ -719,8 +709,6 @@ class AssessmentController extends Controller
                     (int) $activeYearId,
                     (int) $request->classroom_id,
                     $rawScoresBySubject,
-                    (float) $request->nilai_batas_bawah,
-                    (float) $request->nilai_batas_atas,
                     (float) $request->target_bawah,
                     (float) $request->target_atas
                 );
@@ -735,7 +723,7 @@ class AssessmentController extends Controller
 
                 if ($rawScores === []) {
                     throw ValidationException::withMessages([
-                        'nilai_batas_bawah' => 'Belum ada nilai dari jenis penilaian yang dapat dikatrol untuk mata pelajaran ini.',
+                        'target_bawah' => 'Belum ada nilai dari jenis penilaian yang dapat dikatrol untuk mata pelajaran ini.',
                     ]);
                 }
 
@@ -745,8 +733,6 @@ class AssessmentController extends Controller
                     (int) $request->classroom_id,
                     (int) $request->subject_id,
                     $rawScores,
-                    (float) $request->nilai_batas_bawah,
-                    (float) $request->nilai_batas_atas,
                     (float) $request->target_bawah,
                     (float) $request->target_atas
                 );
