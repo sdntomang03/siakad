@@ -74,6 +74,7 @@ test('a homeroom teacher can generate drafts for the selected class', function (
     $this->actingAs($context['teacher'])
         ->get(route('catatan_akhir.index', ['classroom_id' => $context['classroom']->id]))
         ->assertOk()
+        ->assertSee('Catatan Akhir Rapor')
         ->assertSee(route('catatan_akhir.generate', $context['classroom']->id), false);
 
     $this->actingAs($context['teacher'])
@@ -81,7 +82,7 @@ test('a homeroom teacher can generate drafts for the selected class', function (
         ->assertOk()
         ->assertSee('Generate Catatan Rapor dengan AI')
         ->assertSee('Ayu Siswa')
-        ->assertSee('Data nama, nilai, observasi, kehadiran, piket, dan catatan guru kelas ini akan dikirim ke Google');
+        ->assertSee('Data nama, nilai, observasi, kehadiran, piket, dan catatan guru kelas ini akan dikirim ke DeepSeek');
 });
 
 test('a homeroom teacher cannot generate drafts for another teacher class', function () {
@@ -90,6 +91,20 @@ test('a homeroom teacher cannot generate drafts for another teacher class', func
     $this->actingAs($context['teacher'])
         ->get(route('catatan_akhir.generate', $context['otherClassroom']->id))
         ->assertNotFound();
+});
+
+test('the individual report note generator uses the DeepSeek proxy', function () {
+    $context = createStudentFinalNoteAiContext();
+
+    $this->actingAs($context['teacher'])
+        ->get(route('catatan_akhir.edit', [
+            'student_id' => $context['student']->id,
+            'classroom_id' => $context['classroom']->id,
+        ]))
+        ->assertOk()
+        ->assertSee('DeepSeek API Key')
+        ->assertSee('deepseek\/completions', false)
+        ->assertDontSee('Gemini');
 });
 
 test('the generation page explains when the selected class has no students', function () {

@@ -35,12 +35,11 @@
 
                 <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                     <div>
-                        <label for="geminiApiKey" class="mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200">
-                            Gemini API Key
+                        <label for="deepseekApiKey" class="mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200">
+                            DeepSeek API Key
                         </label>
-                        <input id="geminiApiKey" type="password" value="{{ config('services.gemini.api_key', '') }}"
-                            autocomplete="off" spellcheck="false"
-                            placeholder="Masukkan Gemini API Key"
+                        <input id="deepseekApiKey" type="password" autocomplete="off" spellcheck="false"
+                            placeholder="Opsional jika DEEPSEEK_API_KEY diatur di server"
                             class="min-h-11 w-full rounded-md border-slate-300 bg-white text-sm text-slate-900 hover:border-slate-400 active:border-brand-700 focus:border-brand-600 focus:ring-brand-600 dark:border-slate-600 dark:bg-slate-900 dark:text-white dark:hover:border-slate-500">
                     </div>
                     <button id="generateButton" type="button" onclick="generateClassNotes()"
@@ -51,8 +50,9 @@
                 </div>
 
                 <p class="text-xs leading-5 text-slate-600 dark:text-slate-300">
-                    Data nama, nilai, observasi, kehadiran, piket, dan catatan guru kelas ini akan dikirim ke Google
-                    Gemini untuk membuat draf. Kunci hanya digunakan di browser dan tidak disimpan oleh aplikasi.
+                    Data nama, nilai, observasi, kehadiran, piket, dan catatan guru kelas ini akan dikirim ke DeepSeek
+                    untuk membuat draf. Kunci yang dimasukkan di sini hanya dipakai untuk permintaan dan tidak
+                    disimpan oleh aplikasi.
                 </p>
                 <p id="generationStatus" class="text-sm font-medium text-brand-800 dark:text-brand-200" role="status"
                     aria-live="polite"></p>
@@ -113,17 +113,11 @@
         const generationError = document.getElementById('generationError');
 
         async function generateClassNotes() {
-            const apiKey = document.getElementById('geminiApiKey').value.trim();
+            const apiKey = document.getElementById('deepseekApiKey').value.trim();
             const textareas = studentsData.map((student) => document.getElementById(`note-${student.id}`));
 
             generationError.textContent = '';
             generationError.classList.add('hidden');
-
-            if (!apiKey) {
-                generationError.textContent = 'Masukkan Gemini API Key untuk mulai membuat draf.';
-                generationError.classList.remove('hidden');
-                return;
-            }
 
             if (textareas.some((textarea) => textarea.value.trim()) &&
                 !window.confirm('Draf yang ada akan diganti. Lanjutkan generate ulang?')) {
@@ -134,7 +128,7 @@
             textareas.forEach((textarea) => {
                 textarea.disabled = true;
             });
-            generationStatus.textContent = `Meminta Gemini membuat draf untuk ${studentsData.length} siswa...`;
+            generationStatus.textContent = `Meminta DeepSeek membuat draf untuk ${studentsData.length} siswa...`;
 
             const promptData = studentsData.map(({ id, name, peringkat_kelas, nilai_tes, observasi, attendance, teacher_notes, piket }) => ({
                 id,
@@ -157,50 +151,55 @@ Sebut nama siswa satu kali dengan awalan "Ananda" di awal paragraf. Gunakan 3 sa
 Data siswa:
 ${JSON.stringify(promptData)}
 
-Balas hanya dengan array JSON berisi satu objek untuk setiap siswa, memakai struktur:
-[{"id": 1, "catatan": "Ananda ..."}]
+Balas hanya dengan objek JSON berisi satu objek untuk setiap siswa, memakai struktur:
+{"students": [{"id": 1, "catatan": "Ananda ..."}]}
 Pastikan id sama persis dengan data masukan.
 `;
 
             try {
-                const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
+                const response = await fetch(@json(route('ai.deepseek.completions')), {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-goog-api-key': apiKey,
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                     },
                     body: JSON.stringify({
-                        contents: [{ parts: [{ text: prompt }] }],
-                        generationConfig: {
-                            temperature: 0.4,
-                            responseMimeType: 'application/json',
-                            maxOutputTokens: 8192,
-                        },
+                        api_key: apiKey,
+                        messages: [
+                            { role: 'system', content: 'Anda menyusun catatan rapor berdasarkan data siswa. Ikuti format keluaran yang diminta.' },
+                            { role: 'user', content: prompt },
+                        ],
+                        temperature: 0.4,
+                        max_tokens: 8192,
+                        json_mode: true,
                     }),
                 });
 
                 const data = await response.json();
                 if (!response.ok) {
-                    throw new Error(data.error?.message || 'Permintaan ke Gemini gagal.');
+                    throw new Error(data.message || 'Permintaan ke DeepSeek gagal.');
                 }
 
-                const responseText = data.candidates?.[0]?.content?.parts
-                    ?.map((part) => part.text || '')
-                    .join('')
-                    .trim();
+                if (data.finish_reason === 'length') {
+                    throw new Error('Jawaban DeepSeek terpotong. Coba generate ulang.');
+                }
+
+                const responseText = data.content?.trim();
 
                 if (!responseText) {
-                    throw new Error('Gemini tidak mengembalikan catatan. Coba lagi.');
+                    throw new Error('DeepSeek tidak mengembalikan catatan. Coba lagi.');
                 }
 
-                const results = JSON.parse(responseText);
+                const parsed = JSON.parse(responseText);
+                const results = parsed.students;
                 if (
                     !Array.isArray(results) ||
                     results.length !== studentsData.length ||
                     results.some((item) => !item || typeof item !== 'object' ||
                         !Number.isInteger(Number(item.id)) || typeof item.catatan !== 'string')
                 ) {
-                    throw new Error('Format jawaban Gemini tidak sesuai. Coba generate ulang.');
+                    throw new Error('Format jawaban DeepSeek tidak sesuai. Coba generate ulang.');
                 }
 
                 const notesById = new Map(

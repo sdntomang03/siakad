@@ -24,7 +24,7 @@
 
             <!-- Kolom API Key AI -->
             <div
-                class="bg-brand-50 dark:bg-brand-900/30 p-4 rounded-lg shadow-sm border border-brand-200 dark:border-brand-800/50 flex items-center gap-3">
+                class="bg-brand-50 dark:bg-brand-900/30 p-4 rounded-lg shadow-sm border border-brand-200 dark:border-brand-800/50 flex items-start gap-3">
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-brand-600 dark:text-brand-400 shrink-0"
                     viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                     stroke-linejoin="round">
@@ -35,9 +35,15 @@
                     <path d="M14 12h2" />
                 </svg>
                 <div class="flex-1">
-                    <input type="password" id="apiKey" value="{{ config('services.gemini.api_key', '') }}"
-                        placeholder="Masukkan Gemini API Key untuk mengaktifkan AI Generator..."
-                        class="w-full bg-transparent border-none text-sm text-brand-900 dark:text-brand-100 placeholder-brand-400 dark:placeholder-brand-600 focus:ring-0 p-0 outline-none">
+                    <label for="apiKey" class="mb-1 block text-xs font-medium text-brand-900 dark:text-brand-200">
+                        DeepSeek API Key (opsional jika diatur di server)
+                    </label>
+                    <input type="password" id="apiKey" autocomplete="off" spellcheck="false"
+                        placeholder="Masukkan DeepSeek API Key"
+                        class="w-full bg-transparent border-none text-sm text-brand-900 dark:text-brand-100 placeholder-brand-400 dark:placeholder-brand-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 p-0">
+                    <p class="mt-1 text-xs leading-5 text-brand-800 dark:text-brand-200">
+                        Data siswa dan catatan yang digunakan untuk menyusun narasi dikirim ke DeepSeek. Kunci tidak disimpan aplikasi.
+                    </p>
                 </div>
             </div>
 
@@ -310,14 +316,10 @@
         </div>
     </div>
 
-    <!-- Script Generasi AI Gemini -->
+    <!-- Script Generasi AI DeepSeek -->
     <script>
         async function generateCatatanAI() {
             const apiKey = document.getElementById('apiKey').value.trim();
-            if (!apiKey) {
-                alert("Mohon masukkan Gemini API Key Anda terlebih dahulu!");
-                return;
-            }
 
             const btn = document.getElementById('btnGenerateAI');
             const txt = document.getElementById('textGenerateAI');
@@ -389,7 +391,7 @@
                     stringCatatanGuru = "Tidak ada catatan pelanggaran atau prestasi mencolok.";
                 }
 
-                // 2. Siapkan Prompt untuk Gemini
+                // 2. Siapkan prompt catatan rapor
               const prompt = `
 Kamu adalah Wali Kelas yang suportif, bijaksana, dan profesional di sekolah dasar. Kamu memahami psikologi perkembangan anak, menguasasi public speaking, dan mampu menyusun narasi catatan akhir semester yang hangat, sopan, dan rapi. Kamu akan menulis catatan akhir semester untuk seorang siswa berdasarkan data yang diberikan. Gunakan data ini untuk menyusun narasi yang sesuai dengan konteks akademik, kehadiran, kedisiplinan, dan perilaku siswa.
 
@@ -416,26 +418,36 @@ Aturan Penulisan (WAJIB dipatuhi):
 7. Jangan menggunakan kata sempurna, luar biasa, hebat, atau kata-kata hiperbola. Gunakan kata yang realistis dan menenangkan hati orang tua.
 `;
 
-console.log("Prompt untuk Gemini:", prompt);
-                // 3. Panggil API Gemini
-                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent`, {
+                const response = await fetch(@json(route('ai.deepseek.completions')), {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'X-goog-api-key': apiKey },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    },
                     body: JSON.stringify({
-                        contents: [{ parts: [{ text: prompt }] }],
-                        generationConfig: { temperature: 0.7 }
-                    })
+                        api_key: apiKey,
+                        messages: [{ role: 'user', content: prompt }],
+                        temperature: 0.7,
+                        max_tokens: 1024,
+                    }),
                 });
 
                 const data = await response.json();
-
                 if (!response.ok) {
-                    throw new Error(data.error?.message || "Kesalahan pada respon API dari Google.");
+                    throw new Error(data.message || "Permintaan ke DeepSeek gagal.");
                 }
 
-                // 4. Masukkan hasil ke dalam textarea
-                const resultText = data.candidates[0].content.parts[0].text;
-                targetTextarea.value = resultText.trim();
+                if (data.finish_reason === 'length') {
+                    throw new Error('Jawaban DeepSeek terpotong. Coba generate ulang.');
+                }
+
+                const resultText = data.content?.trim();
+                if (!resultText) {
+                        throw new Error('DeepSeek tidak mengembalikan catatan.');
+                }
+
+                targetTextarea.value = resultText;
 
             } catch (error) {
                 console.error(error);

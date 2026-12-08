@@ -298,7 +298,6 @@
                     :active="request()->routeIs('report-submissions.*')" icon="M9 5l7 7-7 7">
                     Pengembalian Rapor
                 </x-sidebar-link>
-
                 @hasanyrole('superadmin|operator|kepsek')
                 <x-sidebar-link :href="route('kelulusan.import')" :active="request()->routeIs('kelulusan.*')"
                     icon="M9 5l7 7-7 7">
@@ -311,6 +310,12 @@
                 </x-sidebar-link>
             </div>
         </div>
+        @endhasanyrole
+        @hasanyrole('superadmin|operator|guru|kepsek')
+        <x-sidebar-link :href="route('catatan_akhir.index')"
+            :active="request()->routeIs('catatan_akhir.*')" icon="M9 5l7 7-7 7">
+            Catatan Akhir Rapor
+        </x-sidebar-link>
         @endhasanyrole
         @role('guru')
         <x-sidebar-link :href="route('modul.generator')" :active="request()->routeIs('modul.*')"

@@ -13,6 +13,7 @@ use App\Http\Controllers\BookLoanController;
 use App\Http\Controllers\CapaianPembelajaranController;
 use App\Http\Controllers\ClassroomController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DeepSeekController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EtppController;
 use App\Http\Controllers\ExamGradeController;
@@ -109,6 +110,10 @@ Route::middleware(['auth', 'role:superadmin'])->prefix('admin')->name('superadmi
 });
 
 Route::middleware(['auth'])->group(function () {
+    Route::post('/ai/deepseek/completions', [DeepSeekController::class, 'complete'])
+        ->middleware('throttle:20,1')
+        ->name('ai.deepseek.completions');
+
     Route::get('announcements', [AnnouncementController::class, 'index'])->name('announcements.index');
     Route::post('announcements', [AnnouncementController::class, 'store'])->name('announcements.store');
     Route::get('announcements/{announcement}/edit', [AnnouncementController::class, 'edit'])

@@ -134,7 +134,7 @@
 
             <!-- Kolom API Key (AMAN UNTUK GITHUB) -->
             <div
-                class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600 dark:border-slate-700 dark:bg-slate-800">
+                class="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600 dark:border-slate-700 dark:bg-slate-800">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none"
                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4l-4 4Z" />
@@ -143,11 +143,17 @@
                     <path d="M12 14v2" />
                     <path d="M14 12h2" />
                 </svg>
-                <!-- API Key diambil secara dinamis dari file .env -->
-                <label for="apiKey" class="shrink-0 text-sm font-medium text-slate-700 dark:text-slate-200">API Key</label>
-                <input type="password" id="apiKey" value="{{ env('GEMINI_API_KEY', '') }}"
-                    placeholder="Masukkan Gemini API Key..."
-                    class="min-w-0 w-full border-0 bg-transparent p-0 text-sm focus:ring-0 dark:text-white">
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+                        <label for="apiKey" class="shrink-0 text-sm font-medium text-slate-700 dark:text-slate-200">DeepSeek API Key</label>
+                        <input type="password" id="apiKey" autocomplete="off" spellcheck="false"
+                            placeholder="Opsional jika DEEPSEEK_API_KEY diatur di server"
+                            class="min-w-0 w-full border-0 bg-transparent p-0 text-sm focus:ring-0 dark:text-white">
+                    </div>
+                    <p class="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">
+                        Data sekolah, penyusun, dan materi yang dimasukkan akan dikirim ke DeepSeek. Kunci tidak disimpan aplikasi.
+                    </p>
+                </div>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -360,7 +366,7 @@
                                     <path stroke-linecap="round" stroke-linejoin="round"
                                         d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                                 </svg>
-                                Buat Prompt untuk Gemini Web
+                                Buat Prompt untuk DeepSeek Web
                             </button>
 
                             <!-- (BARU) Area Textarea Prompt (Sembunyi by default) -->
@@ -379,13 +385,13 @@
 
                                 <div class="mt-4 flex justify-between items-center mb-2">
                                     <label for="manualHtmlInput" class="text-xs font-bold text-slate-700 dark:text-slate-300">2. Paste HTML
-                                        dari Gemini:</label>
+                                        dari DeepSeek:</label>
                                     <button type="button" onclick="previewManualHtml()"
                                         class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1 rounded shadow">Preview
                                         & Simpan</button>
                                 </div>
                                 <textarea id="manualHtmlInput" rows="4"
-                                    placeholder="Paste kode HTML hasil dari website Gemini di sini..."
+                                    placeholder="Paste kode HTML hasil dari DeepSeek di sini..."
                                     class="w-full p-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg outline-none custom-scroll focus:ring-2 focus:ring-emerald-500"></textarea>
                             </div>
                         </div>
@@ -527,7 +533,6 @@
 
             const selectedProfiles = Array.from(document.querySelectorAll('input[name="profilLulusan"]:checked')).map(cb => cb.value).join(', ');
 
-            if (!apiKey) return alert("Silakan masukkan Gemini API Key Anda!");
             if (!mapel || !topik) return alert("Mata Pelajaran dan Topik Materi harus diisi!");
             if (!selectedProfiles) return alert("Pilih setidaknya satu Dimensi Profil Lulusan!");
 
@@ -700,16 +705,27 @@
             `;
 
             try {
-                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent`, {
+                const response = await fetch(@json(route('ai.deepseek.completions')), {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'X-goog-api-key': apiKey },
-                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7 } })
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    },
+                    body: JSON.stringify({
+                        api_key: apiKey,
+                        messages: [{ role: 'user', content: prompt }],
+                        temperature: 0.7,
+                        max_tokens: 16384,
+                    }),
                 });
 
                 const data = await response.json();
-                if (!response.ok) throw new Error(data.error?.message || "Error API.");
+                if (!response.ok) throw new Error(data.message || "Permintaan ke DeepSeek gagal.");
 
-                let htmlResult = data.candidates[0].content.parts[0].text;
+                let htmlResult = data.content;
+                if (!htmlResult) throw new Error("DeepSeek tidak mengembalikan isi modul.");
+                if (data.finish_reason === 'length') throw new Error("Jawaban DeepSeek terpotong. Kurangi cakupan atau jumlah pertemuan, lalu coba lagi.");
                 htmlResult = htmlResult.replace(/```html/g, '').replace(/```/g, '');
 
                 document.getElementById('output').innerHTML = htmlResult;
@@ -947,7 +963,7 @@ GUNAKAN KERANGKA HTML BERIKUT (Ganti bagian (AI: ...) dengan konten yang sesuai)
             textArea.select();
             textArea.setSelectionRange(0, 99999); // Untuk mobile
             navigator.clipboard.writeText(textArea.value).then(() => {
-                alert("Prompt berhasil disalin! Silakan buka chat.google.com/gemini dan paste teks tersebut.");
+                alert("Prompt berhasil disalin! Silakan buka chat.deepseek.com dan paste teks tersebut.");
             }).catch(err => {
                 alert("Gagal menyalin text: " + err);
             });
@@ -957,11 +973,11 @@ GUNAKAN KERANGKA HTML BERIKUT (Ganti bagian (AI: ...) dengan konten yang sesuai)
             let htmlInput = document.getElementById('manualHtmlInput').value;
 
             if (!htmlInput.trim()) {
-                alert("Silakan paste kode HTML dari Gemini terlebih dahulu!");
+                alert("Silakan paste kode HTML dari DeepSeek terlebih dahulu!");
                 return;
             }
 
-            // Bersihkan format markdown jika AI Gemini masih membungkus dengan ```html ... ```
+            // Bersihkan format markdown jika AI membungkus hasil dengan ```html ... ```
             htmlInput = htmlInput.replace(/```html/g, '').replace(/```/g, '');
 
             // Tampilkan ke area preview
