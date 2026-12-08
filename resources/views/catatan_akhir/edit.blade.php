@@ -35,7 +35,7 @@
                     <path d="M14 12h2" />
                 </svg>
                 <div class="flex-1">
-                    <input type="password" id="apiKey" value="{{ env('GEMINI_API_KEY', '') }}"
+                    <input type="password" id="apiKey" value="{{ config('services.gemini.api_key', '') }}"
                         placeholder="Masukkan Gemini API Key untuk mengaktifkan AI Generator..."
                         class="w-full bg-transparent border-none text-sm text-brand-900 dark:text-brand-100 placeholder-brand-400 dark:placeholder-brand-600 focus:ring-0 p-0 outline-none">
                 </div>

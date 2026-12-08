@@ -79,10 +79,16 @@
             <div
                 class="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
                 <div
-                    class="flex flex-col gap-1 border-b border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-700 dark:bg-slate-900/50 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                    <h4 class="font-semibold text-slate-950 dark:text-white">Daftar Siswa - Kelas
-                        {{ $selectedClassroom->nama_kelas }}</h4>
-                    <span class="text-xs font-bold text-slate-500 italic">Total {{ $students->count() }} Siswa</span>
+                    class="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-700 dark:bg-slate-900/50 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                    <div>
+                        <h4 class="font-semibold text-slate-950 dark:text-white">Daftar Siswa - Kelas
+                            {{ $selectedClassroom->nama_kelas }}</h4>
+                        <span class="text-xs font-bold text-slate-500 italic">Total {{ $students->count() }} Siswa</span>
+                    </div>
+                    <a href="{{ route('catatan_akhir.generate', ['classroomId' => $selectedClassroom->id, 'school_id' => $selectedSchoolId]) }}"
+                        class="inline-flex min-h-11 items-center justify-center rounded-md bg-brand-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-800 active:bg-brand-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
+                        Generate catatan satu kelas
+                    </a>
                 </div>
 
                 <div class="overflow-x-auto">

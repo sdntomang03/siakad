@@ -16,9 +16,273 @@ use App\Models\StudentFinalNote;
 use App\Models\SubjectFinalGrade;
 use App\Models\TeacherNote;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class StudentFinalNoteController extends Controller
 {
+    public function generateClass(Request $request, $classroomId)
+    {
+        [$classroom, $activeYear, $schoolId] = $this->authorizedClassroom($request, $classroomId);
+
+        $students = $classroom->students()->orderBy('nama_lengkap')->get();
+        $studentIds = $students->modelKeys();
+
+        $testAssessments = Assessment::where('academic_year_id', $activeYear->id)
+            ->where('classroom_id', $classroom->id)
+            ->where(function ($query) {
+                $query->where('format', '!=', 'non-tes')->orWhereNull('format');
+            })
+            ->with('subject')
+            ->get();
+
+        $allTestScores = AssessmentScore::whereIn('assessment_id', $testAssessments->pluck('id'))
+            ->whereIn('student_id', $studentIds)
+            ->get();
+        $testAssessmentsById = $testAssessments->keyBy('id');
+        $averagesByStudent = [];
+        $gradeTotalsByStudent = [];
+
+        foreach ($allTestScores as $score) {
+            $assessment = $testAssessmentsById->get($score->assessment_id);
+            if (! $assessment || ! $assessment->subject) {
+                continue;
+            }
+
+            $studentId = $score->student_id;
+            $subjectId = $assessment->subject_id;
+            $gradeTotalsByStudent[$studentId][$subjectId] ??= [
+                'subject' => $assessment->subject->nama_mapel,
+                'total' => 0,
+                'count' => 0,
+            ];
+            $gradeTotalsByStudent[$studentId][$subjectId]['total'] += $score->score;
+            $gradeTotalsByStudent[$studentId][$subjectId]['count']++;
+        }
+
+        foreach ($students as $student) {
+            $scores = $allTestScores->where('student_id', $student->id);
+            $averagesByStudent[$student->id] = $scores->isNotEmpty() ? $scores->avg('score') : 0;
+        }
+
+        $sortedAverages = $averagesByStudent;
+        arsort($sortedAverages);
+        $studentRanks = [];
+        $rank = 1;
+        $previousAverage = null;
+        $position = 1;
+
+        foreach ($sortedAverages as $studentId => $average) {
+            if ($previousAverage !== null && $average < $previousAverage) {
+                $rank = $position;
+            }
+            if ($average > 0) {
+                $studentRanks[$studentId] = $rank.' dari '.$students->count();
+            }
+            $previousAverage = $average;
+            $position++;
+        }
+
+        $savedGrades = SubjectFinalGrade::where('school_id', $schoolId)
+            ->where('academic_year_id', $activeYear->id)
+            ->where('classroom_id', $classroom->id)
+            ->whereIn('student_id', $studentIds)
+            ->get()
+            ->keyBy(fn ($grade) => $grade->student_id.':'.$grade->subject_id);
+        $gradesByStudent = [];
+
+        foreach ($gradeTotalsByStudent as $studentId => $subjects) {
+            foreach ($subjects as $subjectId => $totals) {
+                $savedGrade = $savedGrades->get($studentId.':'.$subjectId);
+                $gradesByStudent[$studentId][] = [
+                    'subject' => $totals['subject'],
+                    'nilai_akhir' => (int) round($savedGrade
+                        ? $savedGrade->nilai_akhir
+                        : $totals['total'] / $totals['count']),
+                ];
+            }
+        }
+
+        $nonTesAssessments = Assessment::where('academic_year_id', $activeYear->id)
+            ->where('classroom_id', $classroom->id)
+            ->where('format', 'non-tes')
+            ->with('subject', 'criteria')
+            ->get();
+        $criterionIds = $nonTesAssessments->pluck('criteria')->flatten()->pluck('id');
+        $nonTestScoresByStudent = AssessmentCriteriaScore::whereIn('student_id', $studentIds)
+            ->whereIn('assessment_criterion_id', $criterionIds)
+            ->get()
+            ->groupBy('student_id');
+        $nonTestNotesByStudent = AssessmentNote::whereIn('student_id', $studentIds)
+            ->whereIn('assessment_id', $nonTesAssessments->pluck('id'))
+            ->get()
+            ->groupBy('student_id');
+        $observationsByStudent = [];
+
+        foreach ($students as $student) {
+            $studentScores = $nonTestScoresByStudent->get($student->id, collect());
+            $studentNotes = $nonTestNotesByStudent->get($student->id, collect());
+
+            foreach ($nonTesAssessments as $assessment) {
+                $scores = $studentScores->whereIn('assessment_criterion_id', $assessment->criteria->pluck('id'));
+                if ($scores->isEmpty()) {
+                    continue;
+                }
+
+                $percentage = ($scores->avg('score') / ($assessment->scale ?? 4)) * 100;
+                $predicate = match (true) {
+                    $percentage >= 85 => 'Sangat Baik',
+                    $percentage >= 70 => 'Baik',
+                    $percentage >= 55 => 'Cukup',
+                    default => 'Perlu Bimbingan',
+                };
+                $note = $studentNotes->firstWhere('assessment_id', $assessment->id);
+
+                $observationsByStudent[$student->id][] = [
+                    'subject' => $assessment->subject->nama_mapel ?? 'Mata Pelajaran',
+                    'activity' => $assessment->keterangan,
+                    'predicate' => $predicate,
+                    'note' => $note?->catatan,
+                ];
+            }
+        }
+
+        $attendanceByStudent = Attendance::where('classroom_id', $classroom->id)
+            ->where('academic_year_id', $activeYear->id)
+            ->whereIn('student_id', $studentIds)
+            ->get()
+            ->groupBy('student_id');
+
+        $teacherNotesByStudent = TeacherNote::where('classroom_id', $classroom->id)
+            ->where('academic_year_id', $activeYear->id)
+            ->where('is_for_report', true)
+            ->whereIn('student_id', $studentIds)
+            ->orderByDesc('tanggal')
+            ->get()
+            ->groupBy('student_id');
+
+        $piketByStudent = JurnalPiket::where('classroom_id', $classroom->id)
+            ->where('academic_year_id', $activeYear->id)
+            ->whereIn('student_id', $studentIds)
+            ->get()
+            ->groupBy('student_id');
+
+        $savedNotes = StudentFinalNote::where('classroom_id', $classroom->id)
+            ->where('academic_year_id', $activeYear->id)
+            ->whereIn('student_id', $studentIds)
+            ->get()
+            ->keyBy('student_id');
+
+        $studentsData = $students->map(function ($student) use (
+            $attendanceByStudent,
+            $teacherNotesByStudent,
+            $piketByStudent,
+            $savedNotes,
+            $gradesByStudent,
+            $studentRanks,
+            $observationsByStudent
+        ) {
+            $attendance = $attendanceByStudent->get($student->id, collect());
+            $teacherNotes = $teacherNotesByStudent->get($student->id, collect())->take(5);
+            $piket = $piketByStudent->get($student->id, collect());
+
+            return [
+                'id' => $student->id,
+                'name' => $student->nama_lengkap ?? $student->nama,
+                'peringkat_kelas' => $studentRanks[$student->id] ?? null,
+                'nilai_tes' => $gradesByStudent[$student->id] ?? [],
+                'observasi' => $observationsByStudent[$student->id] ?? [],
+                'attendance' => [
+                    'sakit' => $attendance->where('status', 'sakit')->count(),
+                    'izin' => $attendance->where('status', 'izin')->count(),
+                    'alfa' => $attendance->where('status', 'alfa')->count(),
+                ],
+                'teacher_notes' => $teacherNotes->map(fn ($note) => [
+                    'type' => $note->jenis_catatan,
+                    'note' => $note->catatan,
+                ])->values(),
+                'piket' => [
+                    'terlaksana' => $piket->where('status', 'terlaksana')->count(),
+                    'tidak_terlaksana' => $piket->where('status', 'tidak_terlaksana')->count(),
+                    'notes' => $piket->where('status', 'tidak_terlaksana')
+                        ->pluck('catatan')
+                        ->filter()
+                        ->values(),
+                ],
+                'catatan_akhir' => $savedNotes->get($student->id)?->catatan_akhir ?? '',
+            ];
+        });
+
+        return view('catatan_akhir.generate', compact(
+            'classroom', 'activeYear', 'studentsData', 'schoolId'
+        ));
+    }
+
+    public function saveClassGeneratedNotes(Request $request, $classroomId)
+    {
+        $validated = $request->validate([
+            'notes' => 'required|array|min:1',
+            'notes.*' => 'required|string|max:2000',
+        ]);
+
+        [$classroom, $activeYear, $schoolId] = $this->authorizedClassroom($request, $classroomId);
+        $studentIds = $classroom->students()->pluck('students.id')->map(fn ($id) => (int) $id)->all();
+        $submittedKeys = array_keys($validated['notes']);
+        $hasInvalidKey = collect($submittedKeys)->contains(fn ($id) => ! ctype_digit((string) $id));
+        $submittedIds = array_map('intval', $submittedKeys);
+
+        if (
+            $hasInvalidKey
+            || count(array_unique($submittedIds)) !== count($submittedIds)
+            || array_diff($studentIds, $submittedIds)
+            || array_diff($submittedIds, $studentIds)
+        ) {
+            return back()->withErrors([
+                'notes' => 'Daftar catatan tidak sesuai dengan siswa pada kelas ini. Muat ulang halaman dan coba lagi.',
+            ])->withInput();
+        }
+
+        $attendanceByStudent = Attendance::where('classroom_id', $classroom->id)
+            ->where('academic_year_id', $activeYear->id)
+            ->whereIn('student_id', $studentIds)
+            ->get()
+            ->groupBy('student_id');
+
+        $piketByStudent = JurnalPiket::where('classroom_id', $classroom->id)
+            ->where('academic_year_id', $activeYear->id)
+            ->whereIn('student_id', $studentIds)
+            ->get()
+            ->groupBy('student_id');
+
+        DB::transaction(function () use ($validated, $studentIds, $attendanceByStudent, $piketByStudent, $classroom, $activeYear) {
+            foreach ($studentIds as $studentId) {
+                $attendance = $attendanceByStudent->get($studentId, collect());
+                $piket = $piketByStudent->get($studentId, collect());
+
+                StudentFinalNote::updateOrCreate(
+                    [
+                        'student_id' => $studentId,
+                        'classroom_id' => $classroom->id,
+                        'academic_year_id' => $activeYear->id,
+                    ],
+                    [
+                        'employee_id' => auth()->user()->employee->id ?? null,
+                        'sakit' => $attendance->where('status', 'sakit')->count(),
+                        'izin' => $attendance->where('status', 'izin')->count(),
+                        'alpha' => $attendance->where('status', 'alfa')->count(),
+                        'piket_terlaksana' => $piket->where('status', 'terlaksana')->count(),
+                        'piket_tidak_terlaksana' => $piket->where('status', 'tidak_terlaksana')->count(),
+                        'catatan_akhir' => trim($validated['notes'][$studentId]),
+                    ]
+                );
+            }
+        });
+
+        return redirect()->route('catatan_akhir.index', [
+            'classroom_id' => $classroom->id,
+            'school_id' => $schoolId,
+        ])->with('success', 'Catatan akhir kelas berhasil disimpan.');
+    }
+
     /**
      * Menampilkan daftar siswa dalam satu kelas untuk diisi catatan akhirnya
      */
@@ -289,5 +553,34 @@ class StudentFinalNoteController extends Controller
         );
 
         return back()->with('success', 'Catatan Akhir Siswa berhasil disimpan!');
+    }
+
+    private function authorizedClassroom(Request $request, $classroomId): array
+    {
+        $user = $request->user();
+        abort_if(! $user->hasAnyRole(['superadmin', 'operator', 'guru', 'kepsek']), 403, 'Akses ditolak.');
+
+        $schoolId = $user->hasRole('superadmin')
+            ? $request->query('school_id')
+            : ($user->school_id ?? ($user->employee->school_id ?? null));
+
+        abort_if(! $schoolId, 404);
+
+        $activeYear = AcademicYear::where('school_id', $schoolId)
+            ->where('is_active', true)
+            ->first();
+
+        abort_if(! $activeYear, 404);
+
+        $classroomQuery = Classroom::where('school_id', $schoolId)
+            ->where('academic_year_id', $activeYear->id);
+
+        if ($user->hasRole('guru')) {
+            $classroomQuery->where('homeroom_teacher_id', $user->employee->id ?? 0);
+        }
+
+        $classroom = $classroomQuery->with('students')->findOrFail($classroomId);
+
+        return [$classroom, $activeYear, $schoolId];
     }
 }
