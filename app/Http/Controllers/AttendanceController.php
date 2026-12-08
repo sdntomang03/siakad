@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\AttendanceReportExport;
 use App\Models\AcademicYear;
 use App\Models\Attendance;
 use App\Models\Classroom;
@@ -11,6 +12,7 @@ use App\Models\Student;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Maatwebsite\Excel\Facades\Excel;
 
 class AttendanceController extends Controller
 {
@@ -147,6 +149,34 @@ class AttendanceController extends Controller
 
     public function index(Request $request)
     {
+        return view('attendances.index', $this->buildAttendanceReportData($request));
+    }
+
+    public function downloadReportPdf(Request $request)
+    {
+        $report = $this->buildAttendanceReportData($request);
+        abort_if(! $report['selectedSchoolId'] || ! $report['activeYear'], 404);
+
+        $school = School::findOrFail($report['selectedSchoolId']);
+        $pdf = Pdf::loadView('attendances.report-pdf', array_merge($report, ['school' => $school]))
+            ->setPaper('a4', 'landscape');
+
+        return $pdf->download('Rekap_Absensi_Semester_'.$report['activeYear']->id.'.pdf');
+    }
+
+    public function downloadReportExcel(Request $request)
+    {
+        $report = $this->buildAttendanceReportData($request);
+        abort_if(! $report['selectedSchoolId'] || ! $report['activeYear'], 404);
+
+        return Excel::download(
+            new AttendanceReportExport($report['reportData']),
+            'Rekap_Absensi_Semester_'.$report['activeYear']->id.'.xlsx'
+        );
+    }
+
+    private function buildAttendanceReportData(Request $request): array
+    {
         $user = auth()->user();
         abort_if(! $user->hasAnyRole(['superadmin', 'operator', 'guru', 'kepsek']), 403, 'Anda tidak memiliki akses ke halaman ini.');
 
@@ -241,7 +271,7 @@ class AttendanceController extends Controller
             }
         }
 
-        return view('attendances.index', compact('reportData', 'activeYear', 'allClassrooms', 'schools', 'selectedSchoolId'));
+        return compact('reportData', 'activeYear', 'allClassrooms', 'schools', 'selectedSchoolId');
     }
 
     // ==========================================

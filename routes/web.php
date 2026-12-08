@@ -161,6 +161,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('classrooms/{classroom}/attendances', [AttendanceController::class, 'store'])->name('attendances.store');
     Route::get('students/{student}/attendance-report', [AttendanceController::class, 'studentReport'])->name('attendances.student-report');
     Route::get('attendances/report', [AttendanceController::class, 'index'])->name('attendances.index');
+    Route::get('attendances/report/pdf', [AttendanceController::class, 'downloadReportPdf'])->name('attendances.report.pdf');
+    Route::get('attendances/report/excel', [AttendanceController::class, 'downloadReportExcel'])->name('attendances.report.excel');
     Route::get('/attendances/monthly', [AttendanceController::class, 'monthlyRecap'])->name('attendances.monthly');
     Route::get('/attendances/monthly/pdf', [AttendanceController::class, 'downloadPdf'])->name('attendances.monthly.pdf');
     Route::get('/holidays', [HolidayController::class, 'index'])->name('holidays.index');

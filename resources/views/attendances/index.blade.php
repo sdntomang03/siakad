@@ -99,6 +99,16 @@
                     class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md bg-brand-700 px-4 text-sm font-semibold text-white transition hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">
                     Rekap Absensi
                 </a>
+                @if(count($reportData) > 0)
+                <a href="{{ route('attendances.report.pdf', request()->only(['school_id', 'classroom_id'])) }}"
+                    class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700">
+                    Unduh PDF
+                </a>
+                <a href="{{ route('attendances.report.excel', request()->only(['school_id', 'classroom_id'])) }}"
+                    class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700">
+                    Unduh Excel
+                </a>
+                @endif
             </div>
 
             @forelse($reportData as $namaKelas => $siswas)
