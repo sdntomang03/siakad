@@ -82,6 +82,9 @@ test('a homeroom teacher can generate drafts for the selected class', function (
         ->assertOk()
         ->assertSee('Generate Catatan Rapor dengan AI')
         ->assertSee('Ayu Siswa')
+        ->assertSee('sekitar 90-120 kata dalam 4-6 kalimat')
+        ->assertSee('Jangan menyebut nama mata pelajaran, materi, topik, atau judul kegiatan tertentu')
+        ->assertSee('catatan pelanggaran dan kedisiplinan')
         ->assertSee('Data nama, nilai, observasi, kehadiran, piket, dan catatan guru kelas ini akan dikirim ke DeepSeek');
 });
 
@@ -103,6 +106,9 @@ test('the individual report note generator uses the DeepSeek proxy', function ()
         ]))
         ->assertOk()
         ->assertSee('DeepSeek API Key')
+        ->assertSee('sekitar 90-120 kata')
+        ->assertSee('Jangan menyebut nama mata pelajaran, materi, topik, atau judul kegiatan tertentu')
+        ->assertSee('catatan pelanggaran dan perilaku')
         ->assertSee('deepseek\/completions', false)
         ->assertDontSee('Gemini');
 });

@@ -406,16 +406,16 @@ Riwayat Perilaku/Jurnal Guru: ${stringCatatanGuru || 'Tidak ada catatan khusus'}
 </data_siswa>
 
 Tugas:
-Tulis satu paragraf narasi catatan akhir semester untuk siswa di atas, khusus berdasarkan data yang tersedia. Jangan mengarang informasi, nilai, atau kejadian yang tidak ada di data.
+Tulis satu paragraf narasi catatan akhir semester untuk siswa di atas berdasarkan data yang tersedia. Jangan mengarang informasi, nilai, atau kejadian yang tidak ada di data.
 
 Aturan Penulisan (WAJIB dipatuhi):
-1. Hasilkan HANYA satu paragraf, 3-5 kalimat, sekitar 80-120 kata. Tanpa list, tanpa markdown (bintang/tebal), tanpa kalimat pembuka atau penutup basa-basi (misalnya "Berikut catatannya" atau "Semoga bermanfaat"). Langsung teks narasi.
+1. Hasilkan HANYA satu paragraf, 4-6 kalimat, sekitar 90-120 kata. Jangan membuat catatan pendek satu atau dua kalimat. Periksa panjang tulisan sebelum menjawab. Tanpa list, tanpa markdown (bintang/tebal), tanpa kalimat pembuka atau penutup basa-basi. Langsung teks narasi.
 2. Sebut siswa sebagai "Ananda ${namaSiswa}" satu kali di awal paragraf, selanjutnya gunakan kata ganti agar tidak diulang-ulang.
-3. Berikan apresiasi jika peringkatnya baik, atau berikan apresiasi spesifik pada capaian akademik tertingginya secara ringkas. Tidak perlu menyebutkan deskripsi nilai observasi secara detail setiap mata pelajaran, cukup fokus pada capaian yang menonjol. Jika peringkatnya rendah, fokus pada saran perbaikan dan dorongan untuk meningkatkan prestasi.
+3. Bahas perkembangan akademik secara umum. Jangan menyebut nama mata pelajaran, materi, topik, atau judul kegiatan tertentu, terutama jika informasinya tidak lengkap. Jangan menebak rincian. Jika data akademik cukup, rangkum kecenderungan atau capaian secara umum tanpa menyebut nilai atau peringkat secara rinci.
 4. Sampaikan data kehadiran dan kedisiplinan secara kualitatif (misalnya "kehadiran sangat baik" atau "perlu ditingkatkan kedisiplinannya"), bukan menyebut angka mentah, kecuali angkanya memang signifikan untuk ditonjolkan.
-5. Sisipkan nasihat motivasi (bukan menghakimi) HANYA jika memang relevan, yaitu bila sakit > 3 hari, sering mangkir piket, nilai merosot, atau ada catatan perilaku yang kurang baik. Jika semua data baik/netral, fokus pada apresiasi dan dorongan untuk konsisten.
-6. Gunakan bahasa Indonesia baku yang sopan, hangat, dan rapi. Tidak perlu menulisakan peringkat siswa secara eksplisit jika tidak relevan, cukup gunakan kualitatif.
-7. Jangan menggunakan kata sempurna, luar biasa, hebat, atau kata-kata hiperbola. Gunakan kata yang realistis dan menenangkan hati orang tua.
+5. Jika ada catatan guru atau wali kelas, termasuk catatan pelanggaran dan perilaku, masukkan inti yang relevan secara objektif, santun, dan membina. Jangan menghakimi, memberi label, atau membesar-besarkan kejadian. Jika tidak ada catatan, jangan mengarang kejadian atau pelanggaran.
+6. Berikan arahan atau dorongan yang sesuai dengan data. Jika data terbatas, gunakan saran umum yang netral, bukan fakta atau pencapaian yang dibuat-buat. Jangan membuat paragraf lebih pendek hanya karena rincian data terbatas.
+7. Gunakan bahasa Indonesia baku yang sopan, hangat, dan rapi. Jangan menggunakan kata sempurna, luar biasa, hebat, atau kata-kata hiperbola.
 `;
 
                 const response = await fetch(@json(route('ai.deepseek.completions')), {
