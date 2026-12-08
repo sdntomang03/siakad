@@ -13,6 +13,7 @@ use App\Models\Employee;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\Subject;
+use App\Models\SubjectFinalGrade;
 use App\Models\TeacherNote;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
@@ -180,6 +181,26 @@ test('a teacher sees a semester report with averages, every teacher note, and ob
         ->assertSee('Bekerja sama dengan teman')
         ->assertSee('Mendengarkan pendapat anggota kelompok.')
         ->assertDontSee('Catatan semester sebelumnya.');
+});
+
+test('the report displays saved original grades instead of adjusted final grades', function () {
+    $context = createTeacherSemesterReportContext();
+
+    SubjectFinalGrade::create([
+        'school_id' => $context['school']->id,
+        'academic_year_id' => $context['activeYear']->id,
+        'classroom_id' => $context['classroom']->id,
+        'student_id' => $context['student']->id,
+        'subject_id' => $context['subject']->id,
+        'nilai_asli' => 72.5,
+        'nilai_akhir' => 95,
+    ]);
+
+    $this->actingAs($context['teacher'])
+        ->get(route('teacher-notes.report', ['classroom_id' => $context['classroom']->id]))
+        ->assertOk()
+        ->assertSee('72,50')
+        ->assertDontSee('95,00');
 });
 
 test('a teacher can only open reports for classes they teach', function () {

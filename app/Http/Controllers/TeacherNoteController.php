@@ -412,7 +412,7 @@ class TeacherNoteController extends Controller
                                 'subject_id' => $subjectId,
                                 'subject' => $totals['subject'],
                                 'score' => (float) ($savedGrade
-                                    ? $savedGrade->nilai_akhir
+                                    ? $savedGrade->nilai_asli
                                     : $totals['total'] / $totals['count']),
                             ]);
                         }
@@ -425,7 +425,7 @@ class TeacherNoteController extends Controller
                             $studentGrades->push([
                                 'subject_id' => $savedGrade->subject_id,
                                 'subject' => $savedGrade->subject?->nama_mapel ?? 'Mata Pelajaran',
-                                'score' => (float) $savedGrade->nilai_akhir,
+                                'score' => (float) $savedGrade->nilai_asli,
                             ]);
                         }
 

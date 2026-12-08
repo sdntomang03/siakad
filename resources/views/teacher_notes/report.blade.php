@@ -143,10 +143,10 @@
                                                             <div>
                                                                 <h4 id="grades-heading-{{ $student->id }}"
                                                                     class="font-semibold text-slate-950 dark:text-white">
-                                                                    Nilai rata-rata
+                                                                    Nilai rata-rata asli
                                                                 </h4>
                                                                 <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                                                                    Rata-rata nilai per mata pelajaran pada semester aktif.
+                                                                    Rata-rata nilai asli per mata pelajaran pada semester aktif.
                                                                 </p>
                                                             </div>
                                                             <div class="text-right">
