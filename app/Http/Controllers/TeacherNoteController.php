@@ -3,7 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
+use App\Models\Assessment;
+use App\Models\AssessmentCriteriaScore;
+use App\Models\AssessmentNote;
+use App\Models\AssessmentScore;
 use App\Models\Classroom;
+use App\Models\SubjectFinalGrade;
 use App\Models\TeacherNote;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -243,39 +248,206 @@ class TeacherNoteController extends Controller
     public function report(Request $request)
     {
         $user = auth()->user();
-        $schoolId = $user->school_id;
+        abort_if(! $user->hasAnyRole(['superadmin', 'operator', 'guru', 'kepsek']), 403, 'Akses ditolak.');
+
+        $schoolId = $user->school_id ?? ($user->employee?->school_id ?? null);
         $activeYear = AcademicYear::where('school_id', $schoolId)->where('is_active', true)->first();
 
         $myClassrooms = collect();
         $students = collect();
+        $studentReports = [];
         $selectedClassroom = null;
 
-        if ($activeYear) {
-            // Filter kelas berdasarkan Role
+        if ($activeYear && $schoolId) {
+            $classroomQuery = Classroom::where('school_id', $schoolId)
+                ->where('academic_year_id', $activeYear->id);
+
             if ($user->hasRole('guru')) {
-                $myClassrooms = Classroom::where('school_id', $schoolId)
-                    ->where('academic_year_id', $activeYear->id)
-                    ->where('homeroom_teacher_id', $user->employee->id ?? 0)
-                    ->get();
-            } else {
-                $myClassrooms = Classroom::where('school_id', $schoolId)
-                    ->where('academic_year_id', $activeYear->id)
-                    ->get();
+                $employeeId = $user->employee?->id ?? 0;
+                $classroomQuery->where(function ($query) use ($employeeId) {
+                    $query->where('homeroom_teacher_id', $employeeId)
+                        ->orWhereHas('subjectTeachers', fn ($teacherQuery) => $teacherQuery->where('employee_id', $employeeId));
+                });
             }
 
-            // Jika kelas dipilih, ambil siswa beserta riwayat catatannya
-            if ($request->filled('classroom_id')) {
-                $selectedClassroom = Classroom::with([
-                    'students' => fn ($q) => $q->orderBy('nama_lengkap', 'asc'),
-                    'students.notes' => fn ($q) => $q->where('academic_year_id', $activeYear->id)->latest(),
-                ])->find($request->classroom_id);
+            $myClassrooms = $classroomQuery
+                ->orderBy('tingkat')
+                ->orderBy('nama_kelas')
+                ->get();
 
-                if ($selectedClassroom) {
-                    $students = $selectedClassroom->students;
+            if ($request->filled('classroom_id')) {
+                $selectedClassroom = $myClassrooms->firstWhere('id', (int) $request->input('classroom_id'));
+            }
+
+            if ($selectedClassroom) {
+                $students = $selectedClassroom->students()
+                    ->orderBy('nama_lengkap')
+                    ->get();
+
+                if ($students->isNotEmpty()) {
+                    $studentIds = $students->modelKeys();
+                    $assessments = Assessment::with(['subject', 'criteria'])
+                        ->where('school_id', $schoolId)
+                        ->where('academic_year_id', $activeYear->id)
+                        ->where('classroom_id', $selectedClassroom->id)
+                        ->get();
+
+                    $testAssessments = $assessments->where('format', '!=', 'non-tes');
+                    $observationAssessments = $assessments->where('format', 'non-tes');
+
+                    $testScores = AssessmentScore::whereIn('assessment_id', $testAssessments->modelKeys())
+                        ->whereIn('student_id', $studentIds)
+                        ->get()
+                        ->keyBy(fn ($score) => $score->assessment_id.':'.$score->student_id);
+
+                    $observationScores = AssessmentCriteriaScore::whereIn('assessment_id', $observationAssessments->modelKeys())
+                        ->whereIn('student_id', $studentIds)
+                        ->get()
+                        ->groupBy('assessment_id')
+                        ->map(fn ($scores) => $scores->groupBy('student_id'));
+
+                    $observationNotes = AssessmentNote::whereIn('assessment_id', $observationAssessments->modelKeys())
+                        ->whereIn('student_id', $studentIds)
+                        ->get()
+                        ->keyBy(fn ($note) => $note->assessment_id.':'.$note->student_id);
+
+                    $savedGrades = SubjectFinalGrade::with('subject')
+                        ->where('school_id', $schoolId)
+                        ->where('academic_year_id', $activeYear->id)
+                        ->where('classroom_id', $selectedClassroom->id)
+                        ->whereIn('student_id', $studentIds)
+                        ->get()
+                        ->groupBy('student_id');
+
+                    $teacherNotes = TeacherNote::with('teacher')
+                        ->where('school_id', $schoolId)
+                        ->where('classroom_id', $selectedClassroom->id)
+                        ->where('academic_year_id', $activeYear->id)
+                        ->whereIn('student_id', $studentIds)
+                        ->orderByDesc('tanggal')
+                        ->orderByDesc('id')
+                        ->get()
+                        ->groupBy('student_id');
+
+                    foreach ($students as $student) {
+                        $gradeTotals = [];
+                        $studentObservations = [];
+
+                        foreach ($assessments as $assessment) {
+                            if (! $assessment->subject) {
+                                continue;
+                            }
+
+                            $subjectId = $assessment->subject_id;
+                            $subjectName = $assessment->subject->nama_mapel;
+
+                            if ($assessment->format === 'non-tes') {
+                                $scores = $observationScores
+                                    ->get($assessment->id, collect())
+                                    ->get($student->id, collect())
+                                    ->keyBy('assessment_criterion_id');
+
+                                $criterionResults = $assessment->criteria->map(function ($criterion) use ($scores) {
+                                    $score = $scores->get($criterion->id);
+
+                                    return [
+                                        'descriptor' => $criterion->descriptor,
+                                        'score' => $score?->score,
+                                    ];
+                                });
+                                $completedScores = $criterionResults->whereNotNull('score');
+
+                                if ($completedScores->isEmpty()) {
+                                    continue;
+                                }
+
+                                $average = (float) $completedScores->avg('score');
+                                $scale = (int) ($assessment->scale ?: 4);
+                                $percentage = ($average / $scale) * 100;
+                                $predicate = match (true) {
+                                    $percentage >= 85 => 'Sangat Baik',
+                                    $percentage >= 70 => 'Baik',
+                                    $percentage >= 55 => 'Cukup',
+                                    default => 'Perlu Bimbingan',
+                                };
+                                $note = $observationNotes->get($assessment->id.':'.$student->id);
+
+                                $studentObservations[] = [
+                                    'subject' => $subjectName,
+                                    'activity' => $assessment->keterangan,
+                                    'date' => $assessment->tanggal,
+                                    'average' => $average,
+                                    'scale' => $scale,
+                                    'predicate' => $predicate,
+                                    'note' => $note?->catatan,
+                                    'criteria' => $criterionResults->values(),
+                                ];
+
+                                $gradeScore = ($average / $scale) * 100;
+                            } else {
+                                $score = $testScores->get($assessment->id.':'.$student->id);
+
+                                if (! $score) {
+                                    continue;
+                                }
+
+                                $gradeScore = (float) $score->score;
+                            }
+
+                            $gradeTotals[$subjectId] ??= [
+                                'subject' => $subjectName,
+                                'total' => 0,
+                                'count' => 0,
+                            ];
+                            $gradeTotals[$subjectId]['total'] += $gradeScore;
+                            $gradeTotals[$subjectId]['count']++;
+                        }
+
+                        $studentGrades = collect();
+                        foreach ($gradeTotals as $subjectId => $totals) {
+                            $savedGrade = $savedGrades->get($student->id, collect())
+                                ->firstWhere('subject_id', $subjectId);
+
+                            $studentGrades->push([
+                                'subject_id' => $subjectId,
+                                'subject' => $totals['subject'],
+                                'score' => (float) ($savedGrade
+                                    ? $savedGrade->nilai_akhir
+                                    : $totals['total'] / $totals['count']),
+                            ]);
+                        }
+
+                        foreach ($savedGrades->get($student->id, collect()) as $savedGrade) {
+                            if ($studentGrades->contains('subject_id', $savedGrade->subject_id)) {
+                                continue;
+                            }
+
+                            $studentGrades->push([
+                                'subject_id' => $savedGrade->subject_id,
+                                'subject' => $savedGrade->subject?->nama_mapel ?? 'Mata Pelajaran',
+                                'score' => (float) $savedGrade->nilai_akhir,
+                            ]);
+                        }
+
+                        $studentGrades = $studentGrades->sortBy('subject')->values();
+                        $studentNotes = $teacherNotes->get($student->id, collect());
+                        $studentObservations = collect($studentObservations)
+                            ->sortByDesc('date')
+                            ->values();
+
+                        $studentReports[$student->id] = [
+                            'grades' => $studentGrades,
+                            'average' => $studentGrades->isNotEmpty() ? $studentGrades->avg('score') : null,
+                            'notes' => $studentNotes,
+                            'observations' => $studentObservations,
+                        ];
+                    }
                 }
             }
         }
 
-        return view('teacher_notes.report', compact('activeYear', 'myClassrooms', 'students', 'selectedClassroom'));
+        return view('teacher_notes.report', compact(
+            'activeYear', 'myClassrooms', 'students', 'selectedClassroom', 'studentReports'
+        ));
     }
 }
