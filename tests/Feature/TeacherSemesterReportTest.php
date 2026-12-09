@@ -110,13 +110,35 @@ test('a teacher sees a semester report with averages, every teacher note, and ob
         'employee_id' => $context['employee']->id,
         'assessment_type_id' => $context['assessmentType']->id,
         'keterangan' => 'Penilaian bab pertama',
-        'tanggal' => '2026-09-10',
+        'tanggal' => now()->subDay()->toDateString(),
         'format' => 'tes',
     ]);
     AssessmentScore::create([
         'assessment_id' => $testAssessment->id,
         'student_id' => $context['student']->id,
         'score' => 80,
+    ]);
+    Assessment::create([
+        'school_id' => $context['school']->id,
+        'academic_year_id' => $context['activeYear']->id,
+        'classroom_id' => $context['classroom']->id,
+        'subject_id' => $context['subject']->id,
+        'employee_id' => $context['employee']->id,
+        'assessment_type_id' => $context['assessmentType']->id,
+        'keterangan' => 'Penilaian terjadwal',
+        'tanggal' => now()->addDay()->toDateString(),
+        'format' => 'tes',
+    ]);
+    Assessment::create([
+        'school_id' => $context['school']->id,
+        'academic_year_id' => $context['activeYear']->id,
+        'classroom_id' => $context['classroom']->id,
+        'subject_id' => $context['subject']->id,
+        'employee_id' => $context['employee']->id,
+        'assessment_type_id' => $context['assessmentType']->id,
+        'keterangan' => 'Penilaian belum lengkap',
+        'tanggal' => now()->subDay()->toDateString(),
+        'format' => 'tes',
     ]);
 
     $observation = Assessment::create([
@@ -176,6 +198,10 @@ test('a teacher sees a semester report with averages, every teacher note, and ob
         ->assertSee('Ayu Siswa')
         ->assertSee('Matematika')
         ->assertSee('77,50')
+        ->assertSee('REKAPITULASI HASIL UJIAN')
+        ->assertSee('Belum mulai')
+        ->assertSee('Selesai')
+        ->assertSee('Masih dikerjakan')
         ->assertSee('Catatan kelas yang tidak ditandai untuk rapor.')
         ->assertSee('Kerja kelompok')
         ->assertSee('Bekerja sama dengan teman')

@@ -286,7 +286,7 @@ class TeacherNoteController extends Controller
 
                 if ($students->isNotEmpty()) {
                     $studentIds = $students->modelKeys();
-                    $assessments = Assessment::with(['subject', 'criteria'])
+                    $assessments = Assessment::with(['subject', 'criteria', 'assessmentType'])
                         ->where('school_id', $schoolId)
                         ->where('academic_year_id', $activeYear->id)
                         ->where('classroom_id', $selectedClassroom->id)
@@ -332,6 +332,7 @@ class TeacherNoteController extends Controller
                     foreach ($students as $student) {
                         $gradeTotals = [];
                         $studentObservations = [];
+                        $studentExams = [];
 
                         foreach ($assessments as $assessment) {
                             if (! $assessment->subject) {
@@ -387,6 +388,17 @@ class TeacherNoteController extends Controller
                             } else {
                                 $score = $testScores->get($assessment->id.':'.$student->id);
 
+                                $studentExams[] = [
+                                    'subject' => $subjectName,
+                                    'type' => $assessment->assessmentType?->nama ?? 'Ujian',
+                                    'activity' => $assessment->keterangan,
+                                    'date' => $assessment->tanggal,
+                                    'score' => $score?->score,
+                                    'status' => $score
+                                        ? 'Selesai'
+                                        : ($assessment->tanggal->isAfter(today()) ? 'Belum mulai' : 'Masih dikerjakan'),
+                                ];
+
                                 if (! $score) {
                                     continue;
                                 }
@@ -439,6 +451,7 @@ class TeacherNoteController extends Controller
                             'grades' => $studentGrades,
                             'average' => $studentGrades->isNotEmpty() ? $studentGrades->avg('score') : null,
                             'notes' => $studentNotes,
+                            'exam_results' => collect($studentExams)->sortBy('date')->values(),
                             'observations' => $studentObservations,
                         ];
                     }

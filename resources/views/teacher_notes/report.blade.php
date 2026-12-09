@@ -179,6 +179,52 @@
                                                         @endif
                                                     </section>
 
+                                                    <section aria-labelledby="exam-results-heading-{{ $student->id }}">
+                                                        <div class="border-b border-slate-200 pb-3 dark:border-slate-700">
+                                                            <h4 id="exam-results-heading-{{ $student->id }}"
+                                                                class="font-semibold text-slate-950 dark:text-white">
+                                                                REKAPITULASI HASIL UJIAN
+                                                            </h4>
+                                                            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                                                                Status dihitung dari tanggal ujian dan ketersediaan nilai.
+                                                            </p>
+                                                        </div>
+
+                                                        @if($report['exam_results']->isNotEmpty())
+                                                            <ul class="mt-3 divide-y divide-slate-200 dark:divide-slate-700">
+                                                                @foreach($report['exam_results'] as $exam)
+                                                                    <li class="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+                                                                        <div class="min-w-0">
+                                                                            <h5 class="font-medium text-slate-900 dark:text-white">
+                                                                                {{ $exam['activity'] }}
+                                                                            </h5>
+                                                                            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                                                                                {{ $exam['subject'] }}
+                                                                                <span aria-hidden="true">&middot;</span>
+                                                                                {{ $exam['type'] }}
+                                                                                <span aria-hidden="true">&middot;</span>
+                                                                                {{ \Carbon\Carbon::parse($exam['date'])->format('d/m/Y') }}
+                                                                            </p>
+                                                                        </div>
+                                                                        <div class="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
+                                                                            <span class="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                                                                                {{ $exam['score'] === null ? 'Belum ada nilai' : number_format($exam['score'], 2, ',', '.') }}
+                                                                            </span>
+                                                                            <span
+                                                                                class="inline-flex min-h-8 items-center rounded-md px-2.5 py-1 text-xs font-medium {{ $exam['status'] === 'Selesai' ? 'bg-brand-100 text-brand-900 dark:bg-brand-900/50 dark:text-brand-100' : ($exam['status'] === 'Masih dikerjakan' ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100' : 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-100') }}">
+                                                                                {{ $exam['status'] }}
+                                                                            </span>
+                                                                        </div>
+                                                                    </li>
+                                                                @endforeach
+                                                            </ul>
+                                                        @else
+                                                            <p class="mt-4 text-sm text-slate-600 dark:text-slate-300">
+                                                                Belum ada ujian pada semester ini.
+                                                            </p>
+                                                        @endif
+                                                    </section>
+
                                                     <section aria-labelledby="teacher-notes-heading-{{ $student->id }}">
                                                         <div class="border-b border-slate-200 pb-3 dark:border-slate-700">
                                                             <h4 id="teacher-notes-heading-{{ $student->id }}"
