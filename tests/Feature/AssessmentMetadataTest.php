@@ -226,15 +226,19 @@ test('teachers can filter and export assessment recap by assessment type', funct
         ->assertOk();
 
     Excel::assertDownloaded('rekap_jenis_kelas_'.$context['classroom']->id.'.xlsx', function ($export) {
-        $rows = $export->array();
+        $sheets = $export->sheets();
+        $summaryRows = $sheets[0]->array();
+        $detailRows = $sheets[1]->array();
 
-        return in_array('Matematika - Sumatif Akhir', $rows[0], true)
-            && in_array('Bahasa Indonesia - Sumatif Akhir', $rows[0], true)
-            && in_array(94, $rows[1])
-            && in_array(86, $rows[1])
-            && ! in_array('Matematika - Rata-Rata', $rows[0], true)
-            && ! in_array('Bahasa Indonesia - Rata-Rata', $rows[0], true)
-            && ! in_array('Matematika - Sumatif Harian', $rows[0], true);
+        return in_array('Matematika', $summaryRows[0], true)
+            && in_array('Bahasa Indonesia', $summaryRows[0], true)
+            && in_array('Matematika - Sumatif Akhir', $detailRows[0], true)
+            && in_array('Bahasa Indonesia - Sumatif Akhir', $detailRows[0], true)
+            && in_array(94, $summaryRows[1])
+            && in_array(86, $summaryRows[1])
+            && in_array(94, $detailRows[1])
+            && in_array(86, $detailRows[1])
+            && ! in_array('Matematika - Sumatif Harian', $detailRows[0], true);
     });
 });
 
@@ -287,7 +291,7 @@ test('teachers can export gradebook detail with the selected subject and assessm
 
 test('assessment recap exports produce valid xlsx workbooks', function () {
     $detailExport = new AssessmentDetailExport(collect(), collect(), [], true);
-    $recapExport = new AssessmentTypeRecapExport(collect(), collect(), [], [], [], []);
+    $recapExport = new AssessmentTypeRecapExport(collect(), collect(), [], [], []);
 
     expect(substr(Excel::raw($detailExport, ExcelWriter::XLSX), 0, 2))->toBe('PK')
         ->and(substr(Excel::raw($recapExport, ExcelWriter::XLSX), 0, 2))->toBe('PK');
@@ -297,6 +301,10 @@ test('all-subject recap workbook averages only subjects with multiple assessment
     $student = new Student;
     $student->id = 17;
     $student->nama_lengkap = 'Ayu';
+
+    $secondStudent = new Student;
+    $secondStudent->id = 18;
+    $secondStudent->nama_lengkap = 'Budi';
 
     $mathematics = new Subject;
     $mathematics->id = 4;
@@ -317,7 +325,7 @@ test('all-subject recap workbook averages only subjects with multiple assessment
     $finalType->bobot = 1;
 
     $export = new AssessmentTypeRecapExport(
-        collect([$student]),
+        collect([$student, $secondStudent]),
         collect([$mathematics, $language]),
         [
             $mathematics->id => [$dailyType->id => $dailyType, $finalType->id => $finalType],
@@ -328,9 +336,21 @@ test('all-subject recap workbook averages only subjects with multiple assessment
                 $mathematics->id => [$dailyType->id => 80, $finalType->id => 92],
                 $language->id => [$finalType->id => 86],
             ],
+            $secondStudent->id => [
+                $mathematics->id => [$dailyType->id => 70, $finalType->id => 80],
+                $language->id => [$finalType->id => 80],
+            ],
         ],
-        [$student->id => 86],
-        [$student->id => 1],
+        [
+            $student->id => [
+                $mathematics->id => 84,
+                $language->id => 86,
+            ],
+            $secondStudent->id => [
+                $mathematics->id => 75,
+                $language->id => 80,
+            ],
+        ],
         true
     );
     $temporaryFile = tempnam(sys_get_temp_dir(), 'assessment-recap-');
@@ -338,13 +358,32 @@ test('all-subject recap workbook averages only subjects with multiple assessment
 
     try {
         $workbook = IOFactory::createReader('Xlsx')->load($temporaryFile);
-        $sheet = $workbook->getActiveSheet();
+        $summarySheet = $workbook->getSheet(0);
+        $detailSheet = $workbook->getSheet(1);
 
-        expect($sheet->getCell('E2')->getValue())
+        expect($workbook->getSheetNames())
+            ->toBe(['Rekap Nilai', 'Detail Nilai'])
+            ->and($summarySheet->getCell('D2')->getValue())
+            ->toBe(84)
+            ->and($summarySheet->getCell('F2')->getValue())
+            ->toBe(170.0)
+            ->and($summarySheet->getCell('G2')->getValue())
+            ->toBe(85.0)
+            ->and($summarySheet->getCell('B2')->getValue())
+            ->toBe(1)
+            ->and($summarySheet->getCell('C3')->getValue())
+            ->toBe('Budi')
+            ->and($summarySheet->getCell('B3')->getValue())
+            ->toBe(2)
+            ->and($summarySheet->getCell('F3')->getValue())
+            ->toBe(155.0)
+            ->and($summarySheet->getCell('G3')->getValue())
+            ->toBe(77.5)
+            ->and($detailSheet->getCell('E2')->getValue())
             ->toBe('=IFERROR((C2*2+D2*1)/SUM(IF(ISNUMBER(C2),2,0),IF(ISNUMBER(D2),1,0)),"")')
-            ->and($sheet->getCell('F1')->getValue())
+            ->and($detailSheet->getCell('F1')->getValue())
             ->toBe('Bahasa Indonesia - Sumatif')
-            ->and($sheet->getCell('F2')->getValue())
+            ->and($detailSheet->getCell('F2')->getValue())
             ->toBe(86);
 
         $workbook->disconnectWorksheets();

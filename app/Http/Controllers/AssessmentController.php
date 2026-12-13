@@ -816,8 +816,7 @@ class AssessmentController extends Controller
                     $subjects,
                     $usedTypesPerSubject,
                     $averageScores,
-                    $studentAverages,
-                    $studentRanks,
+                    $subjectAverages,
                     $request->input('subject_id') === 'all'
                 ),
                 'rekap_jenis_kelas_'.$request->input('classroom_id').'.xlsx'
