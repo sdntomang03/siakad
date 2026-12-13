@@ -228,17 +228,24 @@ test('teachers can filter and export assessment recap by assessment type', funct
     Excel::assertDownloaded('rekap_jenis_kelas_'.$context['classroom']->id.'.xlsx', function ($export) {
         $sheets = $export->sheets();
         $summaryRows = $sheets[0]->array();
-        $detailRows = $sheets[1]->array();
+        $detailRowsBySubject = [];
+        foreach (array_slice($sheets, 1) as $sheet) {
+            $detailRowsBySubject[$sheet->title()] = $sheet->array();
+        }
+        $mathematicsRows = $detailRowsBySubject['Matematika'] ?? [];
+        $languageRows = $detailRowsBySubject['Bahasa Indonesia'] ?? [];
 
-        return in_array('Matematika', $summaryRows[0], true)
+        return count($sheets) === 3
+            && isset($detailRowsBySubject['Matematika'], $detailRowsBySubject['Bahasa Indonesia'])
+            && in_array('Matematika', $summaryRows[0], true)
             && in_array('Bahasa Indonesia', $summaryRows[0], true)
-            && in_array('Matematika - Sumatif Akhir', $detailRows[0], true)
-            && in_array('Bahasa Indonesia - Sumatif Akhir', $detailRows[0], true)
+            && in_array('Sumatif Akhir', $mathematicsRows[0], true)
+            && in_array('Sumatif Akhir', $languageRows[0], true)
             && in_array(94, $summaryRows[1])
             && in_array(86, $summaryRows[1])
-            && in_array(94, $detailRows[1])
-            && in_array(86, $detailRows[1])
-            && ! in_array('Matematika - Sumatif Harian', $detailRows[0], true);
+            && in_array(94, $mathematicsRows[1])
+            && in_array(86, $languageRows[1])
+            && ! in_array('Sumatif Harian', $mathematicsRows[0], true);
     });
 });
 
@@ -359,10 +366,11 @@ test('all-subject recap workbook averages only subjects with multiple assessment
     try {
         $workbook = IOFactory::createReader('Xlsx')->load($temporaryFile);
         $summarySheet = $workbook->getSheet(0);
-        $detailSheet = $workbook->getSheet(1);
+        $mathematicsSheet = $workbook->getSheet(1);
+        $languageSheet = $workbook->getSheet(2);
 
         expect($workbook->getSheetNames())
-            ->toBe(['Rekap Nilai', 'Detail Nilai'])
+            ->toBe(['Rekap Nilai', 'Matematika', 'Bahasa Indonesia'])
             ->and($summarySheet->getCell('D2')->getValue())
             ->toBe(84)
             ->and($summarySheet->getCell('F2')->getValue())
@@ -379,11 +387,11 @@ test('all-subject recap workbook averages only subjects with multiple assessment
             ->toBe(155.0)
             ->and($summarySheet->getCell('G3')->getValue())
             ->toBe(77.5)
-            ->and($detailSheet->getCell('E2')->getValue())
+            ->and($mathematicsSheet->getCell('E2')->getValue())
             ->toBe('=IFERROR((C2*2+D2*1)/SUM(IF(ISNUMBER(C2),2,0),IF(ISNUMBER(D2),1,0)),"")')
-            ->and($detailSheet->getCell('F1')->getValue())
-            ->toBe('Bahasa Indonesia - Sumatif')
-            ->and($detailSheet->getCell('F2')->getValue())
+            ->and($languageSheet->getCell('C1')->getValue())
+            ->toBe('Sumatif')
+            ->and($languageSheet->getCell('C2')->getValue())
             ->toBe(86);
 
         $workbook->disconnectWorksheets();

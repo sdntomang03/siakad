@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Models\Subject;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
@@ -14,36 +15,28 @@ class AssessmentTypeRecapDetailSheet implements FromArray, ShouldAutoSize, WithS
 {
     public function __construct(
         private Collection $students,
-        private Collection $subjects,
-        private array $usedTypesPerSubject,
+        private Subject $subject,
+        private array $assessmentTypes,
         private array $averageScores,
-        private bool $includeSubjectAverages
+        private bool $includeSubjectAverage,
+        private string $sheetTitle
     ) {}
 
     public function array(): array
     {
         $headings = ['No', 'Nama Siswa'];
-        $typeColumnsBySubject = [];
+        $typeColumns = [];
 
-        foreach ($this->subjects as $subject) {
-            $types = $this->usedTypesPerSubject[$subject->id] ?? [];
-            if ($types === []) {
-                continue;
-            }
+        foreach ($this->assessmentTypes as $type) {
+            $headings[] = $type->nama;
+            $typeColumns[] = [
+                'column' => Coordinate::stringFromColumnIndex(count($headings)),
+                'weight' => (float) ($type->bobot ?? 1),
+            ];
+        }
 
-            $typeColumns = [];
-            foreach ($types as $type) {
-                $headings[] = $subject->nama_mapel.' - '.$type->nama;
-                $typeColumns[] = [
-                    'column' => Coordinate::stringFromColumnIndex(count($headings)),
-                    'weight' => (float) ($type->bobot ?? 1),
-                ];
-            }
-
-            $typeColumnsBySubject[$subject->id] = $typeColumns;
-            if ($this->includeSubjectAverages && count($types) > 1) {
-                $headings[] = $subject->nama_mapel.' - Rata-Rata';
-            }
+        if ($this->includeSubjectAverage && count($this->assessmentTypes) > 1) {
+            $headings[] = 'Rata-Rata';
         }
 
         $rows = [$headings];
@@ -51,19 +44,12 @@ class AssessmentTypeRecapDetailSheet implements FromArray, ShouldAutoSize, WithS
             $row = [$index + 1, $student->nama_lengkap];
             $excelRow = $index + 2;
 
-            foreach ($this->subjects as $subject) {
-                $types = $this->usedTypesPerSubject[$subject->id] ?? [];
-                if ($types === []) {
-                    continue;
-                }
+            foreach ($this->assessmentTypes as $type) {
+                $row[] = $this->averageScores[$student->id][$this->subject->id][$type->id] ?? '';
+            }
 
-                foreach ($types as $type) {
-                    $row[] = $this->averageScores[$student->id][$subject->id][$type->id] ?? '';
-                }
-
-                if ($this->includeSubjectAverages && count($types) > 1) {
-                    $row[] = $this->subjectAverageFormula($typeColumnsBySubject[$subject->id], $excelRow);
-                }
+            if ($this->includeSubjectAverage && count($this->assessmentTypes) > 1) {
+                $row[] = $this->subjectAverageFormula($typeColumns, $excelRow);
             }
 
             $rows[] = $row;
@@ -91,7 +77,7 @@ class AssessmentTypeRecapDetailSheet implements FromArray, ShouldAutoSize, WithS
 
     public function title(): string
     {
-        return 'Detail Nilai';
+        return $this->sheetTitle;
     }
 
     public function styles(Worksheet $sheet): array

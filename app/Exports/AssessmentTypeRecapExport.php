@@ -19,19 +19,44 @@ class AssessmentTypeRecapExport implements Export, WithMultipleSheets
 
     public function sheets(): array
     {
-        return [
+        $sheets = [
             new AssessmentTypeRecapSummarySheet(
                 $this->students,
                 $this->subjects,
                 $this->subjectAverages
             ),
-            new AssessmentTypeRecapDetailSheet(
-                $this->students,
-                $this->subjects,
-                $this->usedTypesPerSubject,
-                $this->averageScores,
-                $this->includeSubjectAverages
-            ),
         ];
+        $usedTitles = [mb_strtolower('Rekap Nilai')];
+
+        foreach ($this->subjects as $subject) {
+            $sheets[] = new AssessmentTypeRecapDetailSheet(
+                $this->students,
+                $subject,
+                $this->usedTypesPerSubject[$subject->id] ?? [],
+                $this->averageScores,
+                $this->includeSubjectAverages,
+                $this->uniqueSheetTitle($subject->nama_mapel, $usedTitles)
+            );
+        }
+
+        return $sheets;
+    }
+
+    private function uniqueSheetTitle(string $name, array &$usedTitles): string
+    {
+        $title = preg_replace('/[\\\\\/\?\*\[\]:]/u', ' ', trim($name)) ?? '';
+        $title = mb_substr(trim($title, " '"), 0, 31);
+        $title = $title !== '' ? $title : 'Mata Pelajaran';
+        $candidate = $title;
+        $suffixNumber = 2;
+
+        while (in_array(mb_strtolower($candidate), $usedTitles, true)) {
+            $suffix = ' ('.$suffixNumber++.')';
+            $candidate = mb_substr($title, 0, 31 - mb_strlen($suffix)).$suffix;
+        }
+
+        $usedTitles[] = mb_strtolower($candidate);
+
+        return $candidate;
     }
 }
