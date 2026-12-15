@@ -85,7 +85,12 @@ test('a homeroom teacher can generate drafts for the selected class', function (
         ->assertSee('sekitar 90-120 kata dalam 4-6 kalimat')
         ->assertSee('Jangan menyebut nama mata pelajaran, materi, topik, atau judul kegiatan tertentu')
         ->assertSee('catatan pelanggaran dan kedisiplinan')
-        ->assertSee('Data nama, nilai, observasi, kehadiran, piket, dan catatan guru kelas ini akan dikirim ke DeepSeek');
+        ->assertSee('Data yang digunakan')
+        ->assertSee('id="includeGrades" type="checkbox" checked', false)
+        ->assertSee('Catatan guru untuk rapor')
+        ->assertSee('Prompt tambahan untuk AI (opsional)')
+        ->assertSee('id="additionalPrompt" rows="3" maxlength="2000"', false)
+        ->assertSee('Nama siswa, data yang dicentang, dan prompt tambahan akan dikirim ke DeepSeek untuk membuat draf.');
 });
 
 test('a homeroom teacher cannot generate drafts for another teacher class', function () {
